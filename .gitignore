@@ -4,6 +4,10 @@
 /.pip-cache/
 /.pip-tmp/
 /Runs/
+/Experiments/
+/Data/EquineMotion/
+/Assets/Editor/TestAssets/
+/Assets/Editor/TestAssets.meta
 /Logs/
 /Obj/
 /UserSettings/
@@ -24,19 +28,15 @@ __pycache__/
 .env.*
 !.env.example
 
-# Local model/checkpoint outputs (publish approved models separately)
+# Local model outputs and GitHub Release attachments
 *.pt
 *.pth
 *.onnx
 *.onnx.meta
-/Assets/Resources/QHopPolicyMetadata.json
-/Assets/Resources/QHopPolicyMetadata.json.meta
 
 # Python environment, build and tooling caches
 /.venv/
 /venv/
-/training/build/
-/training/dist/
 .mypy_cache/
 .ruff_cache/
 .coverage

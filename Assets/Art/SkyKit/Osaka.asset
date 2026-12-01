@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3c0b5b5706f8994a9faed57014c9c6a, type: 3}
+  m_Name: Osaka
+  m_EditorClassIdentifier: 
+  title: Osaka
+  weight: 1
+  distance: {x: 180, y: 320}
+  transition: 25
+  turf: {r: 0.654902, g: 0.7294118, b: 0.4745098, a: 1}
+  verge: {r: 0.74509805, g: 0.6666667, b: 0.54901963, a: 1}
+  tree: {fileID: 2710180577479181544, guid: 873621f54fd6b2040b65b1bc599a9eeb, type: 3}
+  detail: {fileID: 1862391022357850848, guid: 96b343640da78c14fb5bbdb86f88ab1e, type: 3}
+  landmark: {fileID: 0}
+  rocks: {fileID: 1862391022357850848, guid: 96b343640da78c14fb5bbdb86f88ab1e, type: 3}
+  decor: []
+  scatterLeaves: 0
+  kingdom: {fileID: 0}
+  autumnMill: {fileID: 0}
+  outletCloud: {fileID: 7683491542175502848, guid: f5bf96deba3fa914c8bd7e33e3b963bb, type: 3}
+  windmillRpm: 3
+  buildings: []
+  season: 5
+  openingMeadow: {fileID: 11400000, guid: 0729cdb55b7b7a64fb2f9c9916e0c164, type: 2}
+  cliffMaterial: {fileID: 2100000, guid: 6df5ca70bf020584a90abfbd39a8666d, type: 2}
+  waterMaterial: {fileID: 2100000, guid: cbc38e45fe485174cbe3c6510cc74a92, type: 2}

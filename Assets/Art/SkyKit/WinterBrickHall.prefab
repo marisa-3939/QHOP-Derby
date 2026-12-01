@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &659445825841873757
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6072103589384936644}
+  - component: {fileID: 3720916810558412445}
+  - component: {fileID: 810356834156365152}
+  m_Layer: 0
+  m_Name: WinterBrickHall
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6072103589384936644
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659445825841873757}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
+  m_LocalPosition: {x: -0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &3720916810558412445
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659445825841873757}
+  m_Mesh: {fileID: 7768400362711052462, guid: d14350f1e5acff64b94762a33e312111, type: 3}
+--- !u!23 &810356834156365152
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659445825841873757}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: d544950d9851c2349a7a1db09f47cb83, type: 2}
+  - {fileID: 2100000, guid: cbbeabc721c4c76479a058b3f981f06c, type: 2}
+  - {fileID: 2100000, guid: 9891f2f9a5674ed4b9110c05b1260da3, type: 2}
+  - {fileID: 2100000, guid: f2f9be76df7d0f34a8ead8d9986950bb, type: 2}
+  - {fileID: 2100000, guid: dcaccf03b1c00804b9b7eff47d7bf95c, type: 2}
+  - {fileID: 2100000, guid: d91ad0e6594e3434a88d9828ef63058c, type: 2}
+  - {fileID: 2100000, guid: 1684030ce4803c3498d6aebbb01242e8, type: 2}
+  - {fileID: 2100000, guid: 3ad99d2bc824c21479bfc3959d40496b, type: 2}
+  - {fileID: 2100000, guid: a5d963dc33baf034c8c42de55ef93a5d, type: 2}
+  - {fileID: 2100000, guid: ff9aaac36ba34fa49a71ec77d8d462ca, type: 2}
+  - {fileID: 2100000, guid: fa2b94f79358f394fb4e4eabb28def69, type: 2}
+  - {fileID: 2100000, guid: ff67e61813291f043a84c1b5aec5725f, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}

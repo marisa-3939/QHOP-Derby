@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5e51fd296409a74a85e722178931604, type: 3}
+  m_Name: Kit
+  m_EditorClassIdentifier: 
+  trees:
+  - {fileID: 7902719063925027847, guid: 8b11ce72292d7b447884182d25b1f08f, type: 3}
+  - {fileID: 1474346516490972957, guid: d407baac1d4f74e45a7a0745d897aac3, type: 3}
+  - {fileID: 2837447187262852787, guid: 04e76af19a589164fb83bd11965ea74c, type: 3}
+  - {fileID: 1112575775361678771, guid: b6f02b2ee262c7b44b50cc316fe8839c, type: 3}
+  stones:
+  - {fileID: 2699740671746032287, guid: feb403aeff3f8f348b8b99100c042a73, type: 3}
+  - {fileID: 3206061049476886143, guid: f288172de6902a6449a4efdd2510dc73, type: 3}
+  - {fileID: 6676741596375984714, guid: 46357becd833f3c49a5016111b3a5e7d, type: 3}
+  daisies: {fileID: 3815181426721486900, guid: 67e66e39005243c459a634b673bda46f, type: 3}
+  mill: {fileID: 8639140157347293235, guid: f6692b0f4386d3648a707e45c35e91e7, type: 3}
+  castle: {fileID: 2392653299890625730, guid: 7b500c55a67670e4589755bf7126b3d1, type: 3}
+  bridge: {fileID: 1177606019938270545, guid: 66f8493ec8514d648a02c6df36ddd9f1, type: 3}
+  cloud: {fileID: 7683491542175502848, guid: f5bf96deba3fa914c8bd7e33e3b963bb, type: 3}
+  rock: {fileID: 2100000, guid: 6df5ca70bf020584a90abfbd39a8666d, type: 2}
+  water: {fileID: 2100000, guid: cbc38e45fe485174cbe3c6510cc74a92, type: 2}

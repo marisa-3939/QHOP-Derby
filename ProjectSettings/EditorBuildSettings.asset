@@ -6,11 +6,11 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/DerbyStraight.unity
-    guid: 5ff5f3dfdbb841af95f820b026c6ce72
+    path: Assets/Scenes/SkyIslandDerby.unity
+    guid: 0f2ee295bc53f59449502a20e04f0cf9
   - enabled: 1
-    path: Assets/Scenes/AttributeLab.unity
-    guid: bd0d7d10abbc4c5cb785aed0698189d3
+    path: Assets/Scenes/SeasonRelayTest.unity
+    guid: 16cf70e9cb618b34ea0632d6b5855372
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
