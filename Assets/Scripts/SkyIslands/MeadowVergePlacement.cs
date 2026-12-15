@@ -43,6 +43,12 @@ namespace QHop.Sky
         }
         internal void Add(float s,int side,float offset,float scale,float yaw,int seed,SkyBiome theme,
                           GameObject model,TreeHabit? tree,MeadowUnderstory cover,MeadowBasin.Bay bay=null){
+            // The near verge frames the horses from below. Reserve full-height
+            // silhouettes for the far verge and islands.
+            if(side>0 && tree.HasValue){
+                scale*=tree==TreeHabit.Bamboo?.255f:tree==TreeHabit.Cedar?.41f:.49f;
+                if(bay!=null)bay.scale=scale;
+            }
             MeadowFootprint print;
             if(cover!=null)print=cover.footprint;
             else if(tree.HasValue)print=MeadowTree.GroundPrint(tree.Value,seed,yaw,scale);
@@ -68,13 +74,9 @@ namespace QHop.Sky
             foreach(var item in requests){
                 float Cost(Vector3 v){
                     if(v.x<6 || v.x>layout.route.Length-6 || layout.Theme(v.x,out _,out _)!=item.theme)return float.PositiveInfinity;
+                    if(item.side<0 && item.tree.HasValue && item.theme.Cultural && layout.InLandmarkView(v.x,5.2f))
+                        return float.PositiveInfinity;
                     var f=layout.route.Sample(v.x);var foot=f.position+f.right*(item.side*v.z);
-                    if(item.theme.season==SkyBiome.Climate.Shrine && v.z<17+item.print.radius){
-                        var shrine=layout.zones.Find(z=>z.theme==item.theme && v.x>=z.start && v.x<=z.end);
-                        float offset=v.x-(shrine.start+shrine.end)*.5f;
-                        int post=Mathf.Clamp(Mathf.RoundToInt(offset/12),-3,3);
-                        if(Mathf.Abs(offset-post*12)<2+item.print.radius)return float.PositiveInfinity;
-                    }
                     if(!item.print.Fits(foot,OriginalStrip(v.x,item.side,item.print.radius)))return float.PositiveInfinity;
                     foreach(var edge in item.print.outline){
                         float s=v.x+Vector3.Dot(edge,f.tangent);

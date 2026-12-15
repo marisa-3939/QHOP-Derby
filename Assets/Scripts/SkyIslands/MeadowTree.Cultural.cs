@@ -18,6 +18,15 @@ namespace QHop.Sky
                 var green=SkyMesh.Paint(stalk%3==0?"769c43":"3d784f");
                 mesh.Beam(foot,foot+axis*height,radius,green);
                 if(baseOnly)continue;
+                // A tapered growing tip instead of a row of flat-cut culms.
+                var apex=foot+axis*height;
+                for(int leaf=0;leaf<5;leaf++){
+                    var outDir=Direction(leaf*2.4f+stalk);
+                    var end=apex+outDir*(leaf==0?.35f:.94f)+Vector3.up*(leaf==0?.92f:.37f);
+                    var crease=Vector3.Lerp(apex,end,.46f)+Vector3.up*.26f;
+                    var fold=Vector3.Cross(outDir,Vector3.up)*.16f;
+                    mesh.Quad(apex-Vector3.up*.14f,crease+fold,end,crease-fold,SkyMesh.Paint(leaf%2==0?"91b85a":"639345"));
+                }
                 for(int joint=1;joint<=8;joint++){
                     var a=foot+axis*(height*joint/9);
                     mesh.Beam(a,a+axis*.077f,radius*1.22f,SkyMesh.Paint("a9ac66"));

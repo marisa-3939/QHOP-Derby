@@ -13,8 +13,29 @@ namespace QHop.Sky
         readonly Random rand;
         class Lift {public Transform body;public Vector3 top;public float extent,t;public float firstView;public Vector3 previousViewport;}
         readonly List<Lift> lifts=new List<Lift>();
+        internal readonly Vector3? towerTip;
         internal readonly List<Vector3> mountainHazeAreas=new List<Vector3>(); // local X, Z, footprint radius
         readonly Color sand=SkyMesh.Paint("bd9369"),wood=SkyMesh.Paint("92653e");
+        static float SandLeft(float s) => -9.15f-.65f*Mathf.Sin(s*.37f);
+        static float SandRight(float s) => 9.15f+.69f*Mathf.Sin(s*.29f);
+        // Narrow the central strip visually without moving the simulation rails.
+        // The irregular borders and raked patches share vertices on every course row.
+        static void SandBed(SkyMesh m,Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color sand,int row){
+            Vector3 At(Vector3 l,Vector3 r,int k,int i){
+                float t=k/9f;
+                if(k>0 && k<9)t+=.032f*Mathf.Sin(i*1.37f+k*4.3f);
+                return Vector3.Lerp(l,r,t);
+            }
+            for(int k=0;k<9;k++){
+                var p=At(a,b,k,row-1);var q=At(a,b,k+1,row-1);
+                var r=At(d,c,k+1,row);var s=At(d,c,k,row);
+                float edge=k==0 || k==8?.83f:k==1 || k==7?.95f:1;
+                var tint=sand*(edge+.047f*Mathf.Sin(k*17+row*1.45f));
+                tint.a=.5f;
+                m.Tri(p,q,r,tint);
+                m.Tri(p,r,s,tint*(1+.041f*Mathf.Cos(k*3+row)));
+            }
+        }
         float Range(float lo,float hi)=>Mathf.Lerp(lo,hi,(float)rand.NextDouble());
         internal readonly MeadowShelf shelves;
         public SkyLandscape(SkyLayout layout,Transform root,Material mat,int seed,GameObject lodge)
@@ -27,6 +48,7 @@ namespace QHop.Sky
             var cliff=new SkyMainCliff(seed,shelves,root);
             var meadowShelf=new SkyMesh();
             Vector3[] previous=null;
+            Color[] previousColors=null;
             float previousStation=0;
 
             float phase=Range(0,15);
@@ -86,14 +108,18 @@ namespace QHop.Sky
                 var p=r.Sample(s);
                 var theme=layout.Theme(s,out var from,out float t);
                 var grass=Color.Lerp(from.turf.linear,theme.turf.linear,t);
-                var edge=Color.Lerp(from.verge.linear,theme.verge.linear,t);
+                var edge=Color.Lerp(Color.Lerp(from.verge.linear,theme.verge.linear,t),grass,.38f);
+                var rail=CulturalLandmark.Fence(theme.season);
                 float l=16+5*Mathf.PerlinNoise(phase,s*.036f),h=16+6*Mathf.PerlinNoise(phase+7,s*.032f);
                 if(theme.Procedural){l+=MeadowVerge(s,-1);h+=MeadowVerge(s,1);l+=basins.Extra(s,-1,l);h+=basins.Extra(s,1,h);}
                 Vector3 Point(float x,float y)=>p.position+p.right*x+Vector3.up*y;
-                var row=new[]{Point(-l,-VergeDrop(s,-1,theme.Procedural)),Point(-12,0),Point(-10.1f-.8f*Mathf.Sin(s*.37f),0),Point(10.1f+.85f*Mathf.Sin(s*.29f),0),Point(12,0),Point(h,-VergeDrop(s,1,theme.Procedural))};
+                var row=new[]{Point(-l,-VergeDrop(s,-1,theme.Procedural)),Point(-12,0),Point(SandLeft(s),0),Point(SandRight(s),0),Point(12,0),Point(h,-VergeDrop(s,1,theme.Procedural))};
                 Color[] palette={grass,edge,sand,edge,grass};palette[2].a=.5f;
                 cliff.Row(theme.Procedural?meadowShelf:strip,row[0],row[5],p.tangent,grass,i==count,theme);
-                if(i==0||i==count)strip.Quad(row[0],row[1],row[4],row[5],grass*.75f);
+                if(i==0 || i==count){
+                    strip.Quad(row[0],row[1],row[4],row[5],grass*.75f);
+                    if(layout.MetresPerUnit>1)FinishGreen(strip,row,(i==0?-1:1)*p.tangent,grass,edge,rail);
+                }
                 if(previous!=null)
                 {
                     for(int k=0;k<palette.Length;k++){
@@ -106,12 +132,21 @@ namespace QHop.Sky
                             vergeGround.Face(previous[k],previous[k+1],row[k+1],palette[k]);
                             vergeGround.Face(previous[k],row[k+1],row[k],palette[k]);
                         }
-                        strip.Quad(previous[k],previous[k+1],row[k+1],row[k],palette[k]);
+                        if(k==2)SandBed(strip,previous[k],previous[k+1],row[k+1],row[k],sand,i);
+                        else{
+                            var a=previousColors[k];var b=palette[k];
+                            strip.Tri(previous[k],previous[k+1],row[k+1],a,a,b);
+                            strip.Tri(previous[k],row[k+1],row[k],a,b,b);
+                        }
                     }
                     for(int k=1;k<=4;k+=3)
                     {
                         var a=previous[k];var b=row[k];
-                        if(i%2==0)strip.Beam(b,b+Vector3.up*1.12f,.09f,wood);
+                        if(i%2==0){
+                            strip.Beam(b,b+Vector3.up*1.12f,.10f,rail);
+                            if(s>5 && s<r.Length-5 && (k==4 || !layout.InLandmarkView(s,1.8f)))
+                                CulturalLandmark.Marker(strip,b,p.tangent,k==1?-p.right:p.right,i,k==4,theme.season);
+                        }
                         float step=(r.Length+14)/count;
                         if(layout.Theme(s-step*.5f,out _,out _).Frozen){
                             var before=(previous[4]-previous[1]).normalized;var after=(row[4]-row[1]).normalized;
@@ -120,17 +155,20 @@ namespace QHop.Sky
                             foreach(float y in new[]{.48f,.90f})
                                 SnowRail(strip,railSnow,a,b,before,after,i,k,y,capStart,capEnd);
                             if(i%2==0)SnowPost(railSnow,b+Vector3.up*1.12f,after);
-                        }else foreach(float y in new[]{.48f,.90f})strip.Beam(a+Vector3.up*y,b+Vector3.up*y,.062f,wood);
+                        }else foreach(float y in new[]{.48f,.90f})strip.Beam(a+Vector3.up*y,b+Vector3.up*y,.072f,rail);
                     }
                 }
 
-                if(theme.scatterLeaves){
-                    for(int j=0;j<12;j++){
-                        var leaf=Point((j%2==0?-1:1)*Range(9.7f,12),.02f)+p.tangent*Range(-1.5f,1.5f);
-                        float size=Range(.055f,.17f);
-                        strip.Tri(leaf,leaf+p.right*size,leaf+p.tangent*size*2,j%3==0?SkyMesh.Paint("db913b"):SkyMesh.Paint("a65630"));
+                bool petals=theme.season==SkyBiome.Climate.Osaka;
+                if(theme.scatterLeaves || petals){
+                    for(int j=0;j<29;j++){
+                        var leaf=Point((j%2==0?-1:1)*Range(8.95f,11.87f),.028f)+p.tangent*Range(-1.5f,1.5f);
+                        float size=Range(.085f,.21f);
+                        Color paint=petals?SkyMesh.Paint(j%3==0?"ffb7cd":"fff1ef"):SkyMesh.Paint(j%3==0?"f6b02b":"bd4521");
+                        strip.Tri(leaf,leaf+p.right*size,leaf+(p.tangent*1.7f-p.right*.38f)*size,paint);
                     }
                 }
+                previousColors=palette;
                 previous=row;
                 previousStation=s;
                 if((i+1)%60==0||i==count){strip.Build("Island shelf",root,mat);strip=new SkyMesh();}
@@ -138,13 +176,18 @@ namespace QHop.Sky
             if(railSnow.Points.Count>0)railSnow.Build("Fence snow",root,mat);
             var meadow=Array.Find(layout.zones.ToArray(),z=>z.theme.Procedural).theme;
             verge.Dress(root,vergeGround,meadowShelf);
+            CulturalLandmark.Verge(meadowShelf,vergeGround,layout,seed);
             if(meadow && meadow.Rock)meadowShelf.Build("Meadow rock outcrops",root,meadow.Rock);
             basins.Dress(root,mat,meadowShelf);
             void LiftIsland(Transform body,Vector3 top,float extent){lifts.Add(new Lift{body=body,top=top,extent=extent});}
             var islands=new MeadowIslands(layout,root,seed,LiftIsland,shelves);
             islands.Generate();
-            foreach(var island in islands.plans)
-                if(island.giant)mountainHazeAreas.Add(new Vector3(island.center.x,island.center.z,island.radius));
+            Debug.Log($"SKY_ISLANDS seed={seed} total={islands.plans.Count} skyline={islands.plans.FindAll(p=>p.satellite).Count} torii={islands.plans.FindAll(p=>p.procession).Count} landmarks={islands.plans.FindAll(p=>p.giant).Count}");
+            foreach(var island in islands.plans){
+                if(!island.giant)continue;
+                mountainHazeAreas.Add(new Vector3(island.center.x,island.center.z,island.radius));
+                if(island.biome.season==SkyBiome.Climate.Osaka) towerTip=CulturalLandmark.TowerTip(island);
+            }
             if(layout.zones.Exists(z=>!z.theme.Procedural))new SkyIslandField(layout,seed).Generate(root,mat,SpawnProp,LiftIsland,islands.Reserved);
             if(shelves.samples!=null){
                 int shrubs=0,lavender=0,sites=0;
@@ -166,13 +209,48 @@ namespace QHop.Sky
                 }
                 Debug.Log($"MEADOW_PLANTING originalSites={sites} shoulderShrubs={verge.shrubs} shoulderLavender={verge.lavender} islandShrubs={shrubs} islandLavender={lavender}");
             }
-            foreach(var zone in layout.zones)if(zone.theme.season==SkyBiome.Climate.Shrine)
-                CulturalLandmark.RaceGates(root,layout.route,zone,mat);
             BuildRunningSurface(r);
             Gate(0,lodge);Gate(r.Length,lodge);
             int shiftedIslandTrees=0;
             foreach(var plan in islands.plans)shiftedIslandTrees+=plan.relocatedTrees;
             Debug.Log($"SKY_TREE_SITES shiftedShoulder={verge.shiftedTrees} shiftedIslands={shiftedIslandTrees}");
+        }
+        // Close the island beyond the seven-unit run-out. The grass, round rail
+        // and tapered rock end meet the same six vertices as the last shelf.
+        void FinishGreen(SkyMesh m,Vector3[] row,Vector3 outward,Color grass,Color edge,Color timber)
+        {
+            const int n=16;
+            var center=(row[1]+row[4])*.5f;
+            var basalt=SkyMesh.Paint("686b80");var clay=SkyMesh.Paint("b07c61");
+            var rock=SkyMesh.Paint("a99c8b");var white=SkyMesh.Paint("fff3d3");
+            var tip=center+outward*3-Vector3.up*14;
+            Vector3 previous=default,prevLip=default,prevRock=default,prevRail=default,prevPath=default;
+            for(int i=0;i<=n;i++){
+                float a=Mathf.PI*i/n, s=Mathf.Sin(a);
+                float x=i==n?1:.5f-.5f*Mathf.Cos(a);
+                if(i==n)s=0;
+                var rim=Vector3.Lerp(row[0],row[5],x)+outward*(s*(17+Mathf.Sin(i*1.6f)));
+                var lip=Vector3.Lerp(rim,center,.024f)-Vector3.up*(.62f+.17f*Mathf.Cos(i*3));
+                var foot=Vector3.Lerp(lip,tip,.39f+.09f*Mathf.Sin(i*2))+outward*s*3;
+                var rail=Vector3.Lerp(row[1],row[4],x)+outward*(s*10);
+                var path=Vector3.Lerp(row[2],row[3],x)+outward*(s*6);
+                var post=rail+Vector3.up*1.16f;
+                if(i>0){
+                    var tint=sand*(.82f+.03f*Mathf.Cos(i*2.1f));tint.a=.5f;
+                    m.Tri(center,prevPath,path,tint);
+                    m.Quad(prevPath,prevRail,rail,path,edge);
+                    m.Quad(prevRail,previous,rim,rail,grass*(1+.043f*Mathf.Sin(i*2)));
+                    m.Quad(previous,prevLip,lip,rim,grass*.71f);
+                    m.Tri(prevLip,prevRock,foot,clay);
+                    m.Tri(prevLip,foot,lip,rock);
+                    m.Tri(prevRock,tip,foot,basalt*(1+.14f*Mathf.Sin(i*2)));
+                    foreach(float y in new[]{.48f,.9f})
+                        m.Beam(prevRail+Vector3.up*y,rail+Vector3.up*y,.072f,timber);
+                }
+                m.Beam(rail,post,.106f,timber);
+                m.Beam(post,post+Vector3.up*.12f,.123f,white);
+                previous=rim;prevLip=lip;prevRock=foot;prevRail=rail;prevPath=path;
+            }
         }
         void BuildRunningSurface(HorseRoute route)
         {
@@ -190,7 +268,24 @@ namespace QHop.Sky
             }
             var go=new GameObject("Equestrian running surface");go.transform.SetParent(root,false);
             var mesh=new Mesh{name="24 m course collider",vertices=vertices,triangles=indices};
-            go.AddComponent<MeshCollider>().sharedMesh=mesh;go.AddComponent<HorseGroundSurface>();go.AddComponent<SkyMeshLifetime>().mesh=mesh;
+            var collider = go.AddComponent<MeshCollider>();
+            collider.sharedMesh = mesh;
+            var surface = go.AddComponent<HorseGroundSurface>();
+            surface.HoofSoundAt = (point, station) =>
+            {
+                var contact = route.Project(point, station, 4f);
+                int rows = Mathf.CeilToInt((route.Length+14)/3);
+                float cell = (route.Length+14)/rows;
+                float row = Mathf.Clamp((contact.s+7f)/cell, 0f, rows);
+                float a = Mathf.Floor(row)*cell-7f;
+                float b = a+cell;
+                float fraction = row-Mathf.Floor(row);
+                if (contact.lateral >= Mathf.Lerp(SandLeft(a), SandLeft(b), fraction) &&
+                    contact.lateral <= Mathf.Lerp(SandRight(a), SandRight(b), fraction)) return surface.hoofSound;
+                var theme = layout.Theme(contact.s, out var previousTheme, out float blend);
+                return (blend >= .5f ? theme : previousTheme).Frozen ? "Snow" : "Grass";
+            };
+            go.AddComponent<SkyMeshLifetime>().mesh=mesh;
         }
         void Prop(GameObject prefab,Transform parent,Vector3 pos,float scale)
             =>SpawnProp(prefab,parent,pos,scale);
@@ -204,14 +299,30 @@ namespace QHop.Sky
             var p=layout.route.Sample(s);var g=new SkyMesh();
             var theme=layout.Theme(s,out _,out _);
             Color accent=s==0?SkyMesh.Paint("348782"):SkyMesh.Paint("ce6a40");
-            for(int side=-1;side<=1;side+=2)
-            {
-                var foot=p.position+p.right*side*12.6f;g.Beam(foot,foot+Vector3.up*5,.25f,wood);
-                if(s>0 && !theme.Frozen)Prop(lodge,root,foot+p.right*side*3-Vector3.up*.58f,1);
+            // From the side a crossbar would bisect the pack. Place two
+            // checkered standards and a bunting line behind the far rail.
+            var foot=p.position-p.right*12.86f;
+            if(!theme.Frozen)Prop(lodge,root,foot-p.right*3.2f-Vector3.up*.58f,1);
+            var trim=SkyMesh.Paint("f8c453");
+            for(int sign=-1;sign<=1;sign+=2){
+                var post=foot+p.tangent*sign*4.21f;
+                g.Beam(post-Vector3.up,post+Vector3.up*6,.13f,wood);
+                g.Beam(post+Vector3.up*6,post+Vector3.up*6.4f,.18f,trim);
+                for(int x=0;x<5;x++)for(int y=0;y<3;y++){
+                    var dy=Vector3.down*.55f;
+                    var a=post+p.tangent*(sign*x*.55f)+Vector3.up*5.88f+dy*y;
+                    var b=a+p.tangent*sign*.55f;
+                    a+=Vector3.up*(.17f*Mathf.Sin(x*1.32f));
+                    b+=Vector3.up*(.17f*Mathf.Sin((x+1)*1.32f));
+                    g.Quad(a,b,b+dy,a+dy,(x+y)%2==0?accent:Color.white);
+                }
             }
-            var a=p.position-p.right*12.8f+Vector3.up*4.9f;var b=a+p.right*25.6f;
-            g.Beam(a,b,.17f,wood);
-            for(int i=0;i<18;i++){var x=Vector3.Lerp(a,b,i/18f);g.Tri(x,x+p.right*1.35f,x+p.right*.68f-Vector3.up*.85f,i%2==0?accent:Color.white);}
+            Vector3 Line(int i)=>foot+p.tangent*(i-5)*.842f+Vector3.up*(4.8f+.035f*(i-5)*(i-5));
+            for(int i=0;i<10;i++){
+                var a=Line(i);var b=Line(i+1);
+                g.Beam(a,b,.036f,wood);
+                g.Tri(a,b,(a+b)*.5f-Vector3.up*.92f,i%2==0?trim:accent);
+            }
             for(int i=0;i<24;i++) for(int j=0;j<2;j++){var x=p.position+p.right*(i-12)+p.tangent*j*.6f+Vector3.up*.018f;g.Quad(x,x+p.right,x+p.right+p.tangent*.6f,x+p.tangent*.6f,(i+j)%2==0?Color.white:accent);}
             g.Build(s==0?"Start":"Finish",root,mat);
         }
@@ -266,7 +377,7 @@ namespace QHop.Sky
             foreach(var island in lifts)island.firstView=float.PositiveInfinity;
             float tan=Mathf.Tan(fov*Mathf.Deg2Rad*.5f);
             for(float s=0;s<layout.route.Length+2;s+=2){
-                var pose=SkyCourseObserver.Pose(layout.route,Mathf.Min(s,layout.route.Length),mode);
+                var pose=SkyCourseObserver.Pose(layout.route,Mathf.Min(s,layout.route.Length),mode,towerTip);
                 var inv=Quaternion.Inverse(pose.rotation);
                 foreach(var island in lifts){
                     if(!float.IsPositiveInfinity(island.firstView))continue;

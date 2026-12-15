@@ -15,6 +15,7 @@ Shader "QHop/Route Haze" {
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+    #include "SkyDaylight.hlsl"
     TEXTURE2D(_RouteDistance); SAMPLER(sampler_RouteDistance);
     float4 _RouteUV, _HazeRange;
     float4x4 _WorldToRoute;
@@ -31,8 +32,13 @@ Shader "QHop/Route Haze" {
         float3 world=ComputeWorldSpacePosition(uv,depth,UNITY_MATRIX_I_VP);
         float2 local=mul(_WorldToRoute,float4(world,1)).xz;
         float2 field=SAMPLE_TEXTURE2D(_RouteDistance,sampler_RouteDistance,(local-_RouteUV.xy)*_RouteUV.zw).rg;
-        float haze=smoothstep(_HazeRange.x,_HazeRange.y,field.r)*_HazeRange.z*(1-.32*field.g);
-        return half4(.72,.84,.95,haze);
+        float travel=distance(world,_WorldSpaceCameraPos)*(1-unity_OrthoParams.w);
+        float lateral=smoothstep(_HazeRange.x,_HazeRange.y,field.r);
+        float mist=_CourseSun.w>0?_CourseSun.w:_HazeRange.z;
+        float haze=mist*lateral*(1-.82*field.g)*lerp(.32,1,smoothstep(42,150,travel)+unity_OrthoParams.w);
+        float air=smoothstep(95,420,travel)*.84*(1-.52*field.g);
+        float3 veil=lerp(CourseHorizon(),CourseCloud(),.13);
+        return half4(veil,1-(1-haze)*(1-air));
     }
     ENDHLSL
  } }

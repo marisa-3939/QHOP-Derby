@@ -29,6 +29,7 @@ light = paint('Bud', (.44,.65,.16))
 amber = paint('Amber', (.91,.32,.055))
 gold = paint('Gold', (.98,.61,.095))
 parts = []
+exported = []
 def shape(kind, at, scale, mat, sides=8):
     if kind=='rock':
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, location=at)
@@ -41,7 +42,7 @@ def shape(kind, at, scale, mat, sides=8):
     o.data.materials.append(mat)
     parts.append(o)
     return o
-def export(name):
+def join_parts(name):
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts: o.select_set(True)
     bpy.context.view_layer.objects.active=parts[0]
@@ -51,9 +52,18 @@ def export(name):
     bpy.context.scene.cursor.location=(0,0,0)
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
     bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
-    bpy.ops.export_scene.fbx(filepath=str(out/(name+'.fbx')),use_selection=True,add_leaf_bones=False,bake_anim=False,apply_scale_options='FBX_SCALE_ALL')
-    obj.location.x=len(bpy.context.scene.objects)*8
     parts.clear()
+    return obj
+
+def export(name, upper=None):
+    obj=join_parts('LowerBody' if upper else name)
+    if upper:
+        upper.select_set(True)
+    bpy.ops.export_scene.fbx(filepath=str(out/(name+'.fbx')),use_selection=True,add_leaf_bones=False,bake_anim=False,apply_scale_options='FBX_SCALE_ALL')
+    exported.append(name)
+    obj.location.x=len(exported)*8
+    if upper:
+        upper.location.x=obj.location.x
 
 for name, foliage, tip in [('Grove',grass,light),('Maple',amber,gold)]:
     shape('post',(0,0,1.25),(.28,.32,1.25),wood)
@@ -78,17 +88,23 @@ roof.rotation_euler.z=math.pi/4
 shape('box',(0,-1.11,.85),(.42,.04,.85),wood)
 for x in [-.95,.95]: shape('box',(x,-1.11,1.45),(.27,.045,.37),silk)
 export('Lodge')
-# Seated body, hands and sleeves articulated separately in Unity.
+# Both rigid pieces pivot at the seat. Unity leans only the upper piece.
 shape('post',(0,0,.28),(.235,.16,.31),silk)
 shape('rock',(0,0,.77),(.17,.155,.21),skin)
 shape('rock',(0,0,.92),(.205,.19,.145),silk)
 shape('box',(0,-.14,.89),(.173,.11,.025),navy)
+upper=join_parts('UpperBody')
+shape('rock',(0,0,0),(.25,.17,.105),cream)
 for sign in [-1,1]:
-    thigh=shape('rock',(sign*.215,-.09,-.12),(.14,.17,.27),cream)
-    thigh.rotation_euler.y=-sign*.42
-    shape('post',(sign*.32,-.13,-.44),(.092,.11,.19),navy)
-    shape('rock',(sign*.32,-.22,-.61),(.105,.18,.095),navy)
-export('Jockey')
+    hip=Vector((sign*.14,0,.015))
+    knee=Vector((sign*.38,-.22,-.235))
+    heel=Vector((sign*.39,-.115,-.57))
+    thigh=shape('rock',(hip+knee)/2,(.14,.14,.285),cream)
+    thigh.rotation_euler=(hip-knee).to_track_quat('Z','Y').to_euler()
+    boot=shape('post',(heel+knee)/2,(.092,.11,.20),navy)
+    boot.rotation_euler=(knee-heel).to_track_quat('Z','Y').to_euler()
+    shape('rock',(sign*.39,-.20,-.57),(.105,.18,.095),navy)
+export('Jockey',upper)
 # Landmark silhouettes and small scenery clusters share the same palette.
 def beam(a,b,width,mat):
     a,b=Vector(a),Vector(b)

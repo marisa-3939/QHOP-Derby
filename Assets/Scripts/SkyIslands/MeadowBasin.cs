@@ -27,7 +27,7 @@ namespace QHop.Sky
         }
         readonly List<Bay> bays=new List<Bay>();
         readonly SkyLayout layout;
-        public static Color WaterColor {get{var c=SkyMesh.Paint("4ac2d4");c.a=.25f;return c;}}
+        public static Color WaterColor {get{var c=SkyMesh.Paint("4698b2");c.a=.25f;return c;}}
         public MeadowBasin(SkyLayout layout,int seed,System.Func<float,int,float> baseRim){
             this.layout=layout;
             var rng=new Random(seed^170993);
@@ -36,7 +36,6 @@ namespace QHop.Sky
             foreach(var z in layout.zones){
                 if(!z.theme.Procedural)continue;
                 for(float s=z.start+R(24,34);s<z.end-19;s+=R(38,55)){
-                    if(z.theme.season==SkyBiome.Climate.Shrine && Mathf.Abs(s-(z.start+z.end)*.5f)<50)continue;
                     var bay=new Bay{station=s,side=rng.Next(2)*2-1,seed=rng.Next(),biome=z.theme,
                         lateral=R(17.7f,20.2f),width=R(2.25f,3.65f),length=R(4.9f,7.4f),scale=R(.76f,1.04f)};
                     bay.seat=-.65f-.25f*Mathf.Sin(s*.33f);
@@ -57,6 +56,7 @@ namespace QHop.Sky
                         bay.width=across*bay.scale+.45f;bay.length=along*bay.scale+.8f;
                     }
                     if(!bay.pond && !bay.building){bay.width=1.15f;bay.length=2.1f;}
+                    if(bay.building)bay.side=-1;
                     float original=baseRim(s,bay.side);
                     float maxHalf=Mathf.Max(1.3f,(original+1.8f-13.2f-.9f)*.5f);
                     if(bay.width>maxHalf){

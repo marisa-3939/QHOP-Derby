@@ -185,4 +185,136 @@ namespace QHop
             return new HorseRoute(d);
         }
     }
+
+    // Persistent per-horse gate state, deliberately separate from reward high water.
+    public sealed class HorseRouteProgress
+    {
+        const float GateSpacing = 5f;
+        const float FinishGateTolerance = .001f;
+
+        public static float GateAfter(HorseRoute route, float previousGate) =>
+            Mathf.Min(route.RaceLength, previousGate + GateSpacing);
+
+        public static bool IsFinishGate(HorseRoute route, float gate) =>
+            gate >= route.RaceLength - FinishGateTolerance;
+
+        public float S {get;private set;}
+        public float HighWater {get;private set;}
+        public float NextGate {get;private set;}
+        public bool Finished {get;private set;}
+        public float FinishFraction {get;private set;}=1f;
+        Vector3 previous;
+        readonly HorseRoute route;
+        readonly HorseRoute gateRoute;
+        readonly float[] lineGates;
+        readonly float finishStation;
+        int gateIndex;
+        public HorseRouteProgress(HorseRoute route,Vector3 position,HorseRoute gateRoute=null,float[] lineGates=null,
+            float? finishStation=null)
+        {
+            this.route=route;this.gateRoute=gateRoute??route;this.lineGates=lineGates;
+            this.finishStation=finishStation??this.gateRoute.RaceLength;
+            if(!float.IsFinite(this.finishStation)||this.finishStation<=0f||this.finishStation>this.gateRoute.RaceLength)
+                throw new ArgumentException("Finish station must be on the physical route",nameof(finishStation));
+            previous=position;NextGate=Mathf.Min(this.finishStation,GateSpacing);
+        }
+        public float Step(Vector3 position,float speed,float dt,bool eligible)
+        {
+            var old=previous;previous=position;
+            float travel=Vector3.Distance(old,position);
+            var projected=route.Project(position,S,Mathf.Max(.15f,travel*2f));
+            S=projected.s;
+            // Consume every gate crossed by this single plausible displacement,
+            // in crossing-time order. The final remainder can be < one tick.
+            bool plausible=travel<=Mathf.Max(.4f,Mathf.Abs(speed)*dt*2f+.15f);
+            if(!Finished && eligible && plausible && speed>0f)
+            {
+                float previousFraction=-1f;
+                int budget=Mathf.CeilToInt(finishStation/GateSpacing)+1;
+                while(!Finished && budget-->0)
+                {
+                    var gate=gateRoute.Sample(NextGate);
+                    float before=Vector3.Dot(old-gate.position,gate.tangent);
+                    float after=Vector3.Dot(position-gate.position,gate.tangent);
+                    if(before>0f || after<=0f)break;
+                    float t=before/(before-after);
+                    if(t<previousFraction)break;
+                    Vector3 crossing=Vector3.Lerp(old,position,t);
+                    if(Mathf.Abs(Vector3.Dot(crossing-gate.position,gate.right))>gateRoute.HalfWidth)break;
+                    previousFraction=t;
+                    bool finish=NextGate>=finishStation-FinishGateTolerance;
+                    if(finish){Finished=true;FinishFraction=t;}
+                    else {NextGate=Mathf.Min(finishStation,NextGate+GateSpacing);gateIndex++;}
+                }
+            }
+            float credited=Mathf.Min(S,lineGates==null?NextGate:lineGates[gateIndex]);
+            float delta=eligible && plausible && Mathf.Abs(projected.lateral)<=route.HalfWidth?
+                Mathf.Max(0,credited-HighWater):0f;
+            // Invalid movement consumes its high water too; returning cannot cash it in.
+            HighWater=Mathf.Max(HighWater,credited);
+            return delta;
+        }
+    }
+
+    public static class HorseRouteTrack
+    {
+        public const string SurfaceContract = "surface-r17-v1:legacy-or-upward-only;same-vertices;discard-negative-faces;centerline-and-gates-preserved";
+        public static GameObject Build(HorseRoute route,Transform parent,Material material=null,float rough=0f,int seed=0)
+        {
+            var root=new GameObject("Route Track "+route.Definition.name);
+            // Child creation inherits the parent's isolated physics scene through parenting.
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,parent.gameObject.scene);
+            root.transform.SetParent(parent,false);
+            int count=Mathf.CeilToInt(route.Length/1f)+1;
+            int rows=route.Definition.closed?count:count+2;
+            var v=new Vector3[rows*2];var triangles=new int[(rows-1)*6];
+            for(int i=0;i<rows;i++)
+            {
+                float s=route.Definition.closed?i*route.Length/(count-1):i==0?-6f:i==count+1?route.Length+6f:(i-1)*route.Length/(count-1);
+                var p=route.Sample(s);float h=Height(s,rough,seed);
+                v[i*2]=p.position-p.right*route.HalfWidth+Vector3.up*h;
+                v[i*2+1]=p.position+p.right*route.HalfWidth+Vector3.up*h;
+                if(i<rows-1){int k=i*6,a=i*2;triangles[k]=a;triangles[k+1]=a+2;triangles[k+2]=a+1;triangles[k+3]=a+1;triangles[k+4]=a+2;triangles[k+5]=a+3;}
+            }
+            if (HorseExperimentSettings.SurfaceProfile == "upward-only")
+                triangles = UpwardTriangles(v, triangles);
+            var mesh=new Mesh{name="Route surface"};mesh.vertices=v;mesh.triangles=triangles;mesh.RecalculateNormals();mesh.RecalculateBounds();
+            var ground=new GameObject("Route Ground",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider),typeof(HorseGroundSurface));
+            ground.transform.SetParent(root.transform,false);ground.GetComponent<MeshFilter>().sharedMesh=mesh;
+            ground.GetComponent<MeshCollider>().sharedMesh=mesh;
+            ground.GetComponent<MeshRenderer>().sharedMaterial=material;
+            var grip=new PhysicsMaterial("Route Grip"){staticFriction=1f,dynamicFriction=1f,frictionCombine=PhysicsMaterialCombine.Multiply};
+            ground.GetComponent<MeshCollider>().sharedMaterial=grip;
+            ground.AddComponent<HorseRouteMeshOwner>().Initialize(mesh,grip);
+            for(int i=0;i<Mathf.CeilToInt(route.Length/4f);i++)for(int side=-1;side<=1;side+=2)
+            {
+                float a=i*4f,b=Mathf.Min(route.Length,a+4f);var start=route.Sample(a);var end=route.Sample(b);
+                Vector3 from=start.position+side*start.right*(route.HalfWidth+.7f),to=end.position+side*end.right*(route.HalfWidth+.7f);
+                var rail=GameObject.CreatePrimitive(PrimitiveType.Cube);rail.name="Route Rail";rail.transform.SetParent(root.transform,false);
+                rail.transform.position=(from+to)*.5f+Vector3.up*.5f;
+                rail.transform.rotation=Quaternion.LookRotation(to-from);rail.transform.localScale=new Vector3(.12f,1f,Vector3.Distance(from,to)+.1f);
+                rail.GetComponent<Renderer>().sharedMaterial=material;
+            }
+            return root;
+        }
+        public static int[] UpwardTriangles(Vector3[] vertices, int[] triangles)
+        {
+            var result = new List<int>(triangles.Length);
+            for (int index = 0; index < triangles.Length; index += 3)
+            {
+                int a = triangles[index], b = triangles[index + 1], c = triangles[index + 2];
+                if (Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).y <= 0f) continue;
+                result.Add(a); result.Add(b); result.Add(c);
+            }
+            return result.ToArray();
+        }
+        public static float Height(float s,float rough,int seed)=>-.02f+rough*.08f*Mathf.Sin(s*.16f+seed%17);
+    }
+
+    public sealed class HorseRouteMeshOwner : MonoBehaviour
+    {
+        Mesh mesh;PhysicsMaterial grip;
+        public void Initialize(Mesh value,PhysicsMaterial material){mesh=value;grip=material;}
+        void OnDestroy(){if(mesh!=null)Destroy(mesh);if(grip!=null)Destroy(grip);}
+    }
 }

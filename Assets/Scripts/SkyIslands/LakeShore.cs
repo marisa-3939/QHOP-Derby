@@ -134,15 +134,53 @@ namespace QHop.Sky
                 outletA=Water(Inset(start));outletB=Water(Inset(end));
             }
         }
+        // Follow the existing convex waterline. Identical points on adjacent
+        // facets keep each inlet watertight, including the open waterfall lip.
+        void Shallows(SkyMesh surface,SkyMesh reeds,int seed){
+            var center=Vector2.zero;
+            foreach(var p in boundary)center+=p;
+            center/=boundary.Count;
+            var deep=MeadowBasin.WaterColor;
+            var edge=SkyMesh.Paint("8dd7c0");edge.a=deep.a;
+            var rng=new System.Random(seed^5989);
+            float R(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
+            var inner=new Vector3[boundary.Count];
+            var outer=new Vector3[boundary.Count];
+            for(int i=0;i<boundary.Count;i++){
+                inner[i]=Water(Vector2.Lerp(center,boundary[i],R(.62f,.73f)));
+                outer[i]=Water(Vector2.Lerp(center,boundary[i],R(.86f,.93f)));
+            }
+            var leaf=SkyMesh.Paint("729348");var stem=SkyMesh.Paint("d4c76a");
+            for(int i=0;i<boundary.Count;i++){
+                int j=(i+1)%boundary.Count;
+                var a=Water(boundary[i]);var b=Water(boundary[j]);
+                var paint=Color.Lerp(deep,edge,R(.26f,.39f));
+                surface.Tri(Water(center),inner[j],inner[i],deep*R(.955f,1.045f));
+                surface.Tri(inner[i],inner[j],outer[j],paint);
+                surface.Tri(inner[i],outer[j],outer[i],paint*R(.96f,1.07f));
+                surface.Quad(outer[i],outer[j],b,a,Color.Lerp(paint,edge,R(.56f,.9f)));
+                if(i==spillEdge || Vector3.Distance(a,b)<1.7f || R(0,1)>.27f)continue;
+                var basePoint=Vector3.Lerp(a,b,R(.28f,.72f));
+                var toward=Water(center)-basePoint;
+                if(toward.magnitude<3f)continue;
+                var dir=(b-a).normalized;
+                for(int k=-3;k<=3;k++){
+                    var foot=basePoint+toward.normalized*R(.13f,.61f)+dir*k*.23f;
+                    reeds.Shard(foot,R(.36f,.82f),k%2==0?leaf:stem,rng);
+                    float height=R(.71f,1.61f);
+                    var blade=foot+Vector3.up*height+dir*R(-.47f,.47f);
+                    reeds.Tri(foot-dir*.11f,foot+dir*.11f,blade,leaf);
+                    reeds.Tri(foot-Vector3.right*.09f,foot+Vector3.right*.09f,blade,stem);
+                }
+            }
+        }
         public void Build(string name,Transform parent,Material waterMaterial,Material bankMaterial,bool frozen,int seed){
             var surface=new SkyMesh();
             if(frozen)FrozenLakeSurface.Build(surface,boundary,Water,seed);
             else{
-                var center=Vector2.zero;
-                foreach(var p in boundary)center+=p;
-                center/=boundary.Count;
-                for(int i=0;i<boundary.Count;i++)
-                    surface.Tri(Water(center),Water(boundary[(i+1)%boundary.Count]),Water(boundary[i]),MeadowBasin.WaterColor);
+                var reeds=new SkyMesh();
+                Shallows(surface,reeds,seed);
+                if(reeds.Points.Count>0)reeds.Build("Lakeside reeds",parent,bankMaterial);
             }
             var lake=surface.Build(name,parent,waterMaterial);
             var wetBank=new SkyMesh();

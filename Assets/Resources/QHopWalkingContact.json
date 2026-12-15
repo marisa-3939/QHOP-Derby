@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "commandSpeed": 0.7,
+  "duty": 0.75,
+  "frequency": 1.1,
+  "maximumFraction": 0.06,
+  "legs": [
+    {
+      "positionCoefficients": [
+        -0.03959292802421431,
+        0.10210560765698189,
+        0.06327111605319752,
+        -0.1792988320416178,
+        0.09310796437986701
+      ],
+      "wholePeriodBoundScale": 1.0
+    },
+    {
+      "positionCoefficients": [
+        -0.04448086000370422,
+        0.11615413016969815,
+        -0.029749132536434145,
+        0.032985678483061456,
+        -0.030428956108917025
+      ],
+      "wholePeriodBoundScale": 1.0
+    },
+    {
+      "positionCoefficients": [
+        0.00556261971643476,
+        -0.08061254319721704,
+        0.35409344148257377,
+        -0.5515561876876302,
+        0.2669500499694039
+      ],
+      "wholePeriodBoundScale": 1.0
+    },
+    {
+      "positionCoefficients": [
+        -0.005901793459682408,
+        -0.19064151696307896,
+        0.8460776108261957,
+        -1.1550744044337211,
+        0.5114418974899693
+      ],
+      "wholePeriodBoundScale": 1.0
+    }
+  ],
+  "sourceAnalysisSha256": "31abb6cefcd46fbb585468a328e6e8b0c874ce1ce179a43416d93f63a2665967",
+  "sourceTraceSha256": [
+    "472b4405946469ae416875dd466b37e5a8c78adafc44a04331c3ada8be1e042f",
+    "25f964ad0828ec229a70ae9d6684e7bb0c10a601f8917bc00b7be917ce26558e"
+  ],
+  "fitSeeds": [
+    17017130,
+    17017131
+  ],
+  "scope": "Development-only frozen local material-rotation hypothesis; no world foot lock, no learned policy change or acceptance claim"
+}

@@ -46,7 +46,7 @@ public sealed class SkyCourseObservationWindow:EditorWindow
             if(!game)return;
             roadSeed=game.routeSeed;scenerySeed=game.scenerySeed;game.OpenObservation();sceneryStart=now;FocusCourse();refresh=true;
         }
-        if(moving){Observer.Seek(Observer.Distance+dt*18);moving=Observer.Distance<Observer.Length;refresh=true;}
+        if(moving){Observer.Seek(Observer.Distance+dt*18/game.Layout.MetresPerUnit);moving=Observer.Distance<Observer.Length;refresh=true;}
         if(game.HasWindmills && now-lastSceneryFrame>=1.0/30){
             game.SetSceneryTime(now-sceneryStart);
             lastSceneryFrame=now;refresh=true;
@@ -81,7 +81,7 @@ public sealed class SkyCourseObservationWindow:EditorWindow
     void OnGUI(){
         if(EditorApplication.isPlayingOrWillChangePlaymode){GUILayout.Label("退出 Play 模式后可在 Scene 窗口观察整条赛道。");return;}
         if(Observer==null){GUILayout.Label("请打开一张空岛赛道场景，例如 SeasonRelayTest。");return;}
-        GUILayout.Label(game.gameObject.scene.name+"   ·   "+Observer.Length.ToString("N0")+" m");
+        GUILayout.Label(game.gameObject.scene.name+"   ·   "+game.Layout.CourseMetres.ToString("N0")+" m");
         if(game.configurablePreview){
             showSettings=EditorGUILayout.Foldout(showSettings,"生成设置与路段",true);
             if(showSettings){
@@ -98,10 +98,10 @@ public sealed class SkyCourseObservationWindow:EditorWindow
                 },s=>{Observer.Seek(s);moving=false;refresh=true;FocusCourse();});
             }
         }
-        int mode=GUILayout.Toolbar(Observer.Mode,new[]{"后方跟随","左侧","右侧"});
+        int mode=GUILayout.Toolbar(Observer.Mode,new[]{"后方跟随","左侧","右侧俯视"});
         if(mode!=Observer.Mode){Observer.SetMode(mode);refresh=true;}
         EditorGUI.BeginChangeCheck();
-        float pos=EditorGUILayout.Slider("观赛镜头里程 (m)",Observer.Distance,0,Observer.Length);
+        float pos=EditorGUILayout.Slider("观赛镜头里程 (m)",Observer.Distance*game.Layout.MetresPerUnit,0,game.Layout.CourseMetres)/game.Layout.MetresPerUnit;
         if(EditorGUI.EndChangeCheck()){moving=false;Observer.Seek(pos);refresh=true;}
         GUILayout.BeginHorizontal();
         if(GUILayout.Button(moving?"暂停":"沿路移动")){

@@ -33,6 +33,9 @@ __pycache__/
 *.pth
 *.onnx
 *.onnx.meta
+!/Assets/Resources/SkyCruise.onnx
+!/Assets/Resources/SkyCruise.onnx.meta
+*.qhop
 
 # Python environment, build and tooling caches
 /.venv/

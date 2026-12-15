@@ -7,12 +7,49 @@ namespace QHop.Sky
 {
     public sealed class SkyLayout
     {
+        public const int MinimumMetres=1000, MaximumMetres=1600;
+        public const int OpeningMin=38, OpeningMax=47;
+        // The derby scoreboard has its own distance scale. All geometry, physics,
+        // audio, projections and gate checks stay in the same Unity coordinates.
+        public readonly float MetresPerUnit=1f;
+        public float CourseMetres=>route.Length*MetresPerUnit;
         public struct Zone { public SkyBiome theme; public float start,end; }
+        // The landmark can drift five percent either way from mid-section.
+        // Keep the projected approach to its entrance clear of tall scenery.
+        internal bool InLandmarkView(float station,float margin){
+            foreach(var z in zones){
+                if(!z.theme.Cultural || station<z.start || station>z.end)continue;
+                float sway=(z.end-z.start)*.05f;
+                return Mathf.Abs(station-(z.start+z.end)*.5f)<sway+margin;
+            }
+            return false;
+        }
         public readonly List<Zone> zones=new List<Zone>();
         public readonly HorseRoute route;
         public SkyLayout(int roadSeed,int scenerySeed,SkyBiome[] themes,float orderedSectionMetres=0, IList<SkyBiome> priority=null, float targetLength=0)
         {
             var random=new Random(roadSeed);
+            bool mixed=orderedSectionMetres==0 && Array.Exists(themes,t=>t.Cultural);
+            if(mixed && targetLength==0){
+                int metres=random.Next(MinimumMetres,MaximumMetres+1);
+                float lengthUnits=Mathf.Lerp(302,352,Mathf.InverseLerp(MinimumMetres,MaximumMetres,metres));
+                int sign=random.Next(2)==0?-1:1;
+                // Ease two bends over most of the short course. Keep their radii
+                // wider than the camera boom, even at the widest zoom.
+                var points=new Vector3[97];
+                float angle=sign*Mathf.Lerp(16,24,(float)random.NextDouble());
+                float split=Mathf.Lerp(.44f,.56f,(float)random.NextDouble());
+                for(int i=1;i<points.Length;i++){
+                    float t=(i-.5f)/(points.Length-1);
+                    float u=t<split?t/split:(1-t)/(1-split);
+                    float yaw=Mathf.SmoothStep(0,angle,Mathf.InverseLerp(.12f,.96f,u));
+                    points[i]=points[i-1]+Quaternion.Euler(0,yaw,0)*Vector3.forward*(lengthUnits/(points.Length-1));
+                }
+                route=new HorseRoute(new HorseRouteDefinition{name="SkyCourse",points=points,width=24});
+                MetresPerUnit=metres/route.Length;
+                BuildMixed(themes,priority,new Random(scenerySeed));
+                return;
+            }
             float length=orderedSectionMetres>0?orderedSectionMetres*themes.Length:random.Next(1000,2001);
             if(length<1000 || length>2000)throw new ArgumentOutOfRangeException(nameof(orderedSectionMetres),"Ordered courses must total 1000 to 2000 metres.");
             HorseRoute candidate=null;
@@ -36,9 +73,9 @@ namespace QHop.Sky
             if(candidate==null) throw new InvalidOperationException("Unable to fit island corridor");
             var definition=candidate.Definition;
             definition.width=24;
-            if(orderedSectionMetres==0 && Array.Exists(themes,t=>t.Cultural)){
-                float target=targetLength==0?random.Next(2700,3301):targetLength;
-                if(!float.IsFinite(target)||target<2700||target>6000)throw new ArgumentOutOfRangeException(nameof(targetLength));
+            if(mixed){
+                float target=targetLength;
+                if(!float.IsFinite(target)||target<MinimumMetres||target>6000)throw new ArgumentOutOfRangeException(nameof(targetLength));
                 float scale=target/candidate.Length;
                 for(int i=0;i<definition.points.Length;i++)definition.points[i]*=scale;
                 route=new HorseRoute(definition,6001f); // allow sub-metre spline resampling error at the limit
@@ -127,7 +164,7 @@ namespace QHop.Sky
                 int j=rng.Next(i,choices.Count);
                 (choices[i],choices[j])=(choices[j],choices[i]);
             }
-            float start=rng.Next(300,501),finish=route.Length-rng.Next(300,501);
+            float start=rng.Next(OpeningMin,OpeningMax+1),finish=route.Length-rng.Next(OpeningMin,OpeningMax+1);
             Add(meadow,0,start);
             for(int i=0;i<count;i++){
                 int left=count-i;
@@ -157,7 +194,7 @@ namespace QHop.Sky
         {
             int i=0;while(i<zones.Count-1 && s>=zones[i].end)i++;
             var z=zones[i];from=i==0?z.theme:zones[i-1].theme;
-            float ramp=Mathf.Min(z.theme.transition,(z.end-z.start)*.3f);
+            float ramp=Mathf.Min(z.theme.transition/Mathf.Sqrt(MetresPerUnit),(z.end-z.start)*.3f);
             blend=ramp>0?Mathf.SmoothStep(0,1,(s-z.start)/ramp):1;
             return z.theme;
         }

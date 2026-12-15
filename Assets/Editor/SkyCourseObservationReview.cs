@@ -41,7 +41,10 @@ public static class SkyCourseObservationReview
             try{
                 game.OpenObservation();
                 var o=game.Observer;
-                if(game.GetComponentsInChildren<SkyRider>().Length!=0 || o.Length<1000)throw new Exception("Invalid observation world");
+                if(game.GetComponentsInChildren<SkyRider>().Length!=0 || o.Mode!=SkyCourseObserver.Trackside ||
+                    game.Layout.CourseMetres<SkyLayout.MinimumMetres-.1f || game.Layout.CourseMetres>SkyLayout.MaximumMetres+.1f ||
+                    Mathf.Abs(o.Length*game.Layout.MetresPerUnit-game.Layout.CourseMetres)>.01f)
+                    throw new Exception("Invalid observation world");
                 var snow=game.transform.Find("Generated sky course/Fence snow");
                 if((snow!=null)!=game.Layout.zones.Any(z=>z.theme.season==SkyBiome.Climate.Winter))throw new Exception("Snow escaped winter fence");
                 if(snow)InspectSnowRoof(game,snow);
@@ -88,7 +91,7 @@ public static class SkyCourseObservationReview
                         }
                     }finally{cam.targetTexture=null;RenderTexture.active=active;RenderTexture.ReleaseTemporary(rt);UnityEngine.Object.DestroyImmediate(tex);}
                 }
-                Debug.Log($"COURSE_OBSERVATION_OK {name} length={o.Length:F1} islands={islands.Length} snow={(snow!=null)} layouts=3 rewind=verified");
+                Debug.Log($"COURSE_OBSERVATION_OK {name} metres={game.Layout.CourseMetres:F1} units={o.Length:F1} islands={islands.Length} snow={(snow!=null)} layouts=3 rewind=verified");
             }finally{game.CloseObservation();}
             if(game.transform.Find("Generated sky course"))throw new Exception("Generated objects survived closing");
         }

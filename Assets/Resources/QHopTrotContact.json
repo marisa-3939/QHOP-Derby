@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "duty": 0.6,
+  "zeroThroughSpeed": 1.2,
+  "maximumSpeed": 2.0,
+  "maximumFraction": 0.06,
+  "maximumFittedStanceVelocityMps": 0.5,
+  "anchors": [
+    {
+      "speed": 1.6,
+      "legs": [
+        {
+          "positionCoefficients": [
+            -0.03524696856944044,
+            -0.12907619048407934,
+            0.311981850850091,
+            0.02239781699129419,
+            -0.13480954021842503
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.0378666648604231,
+            -0.07395390553474844,
+            0.15190818547699977,
+            0.21342518993714205,
+            -0.2156461401585472
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.030371774825332015,
+            -0.08207337746551115,
+            0.4033626532819207,
+            -0.4686336716829877,
+            0.20808794551724213
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.02966938653883038,
+            -0.08275650547891372,
+            0.40063556088439284,
+            -0.46674920913973783,
+            0.2082089268119194
+          ]
+        }
+      ]
+    },
+    {
+      "speed": 2.0,
+      "legs": [
+        {
+          "positionCoefficients": [
+            -0.03222288246619696,
+            0.01379812053289999,
+            -0.2107421721491634,
+            0.7801735746067133,
+            -0.518783758058056
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.0331640789460514,
+            0.010354423183333164,
+            -0.1733396682080242,
+            0.7133190682441616,
+            -0.4840056653273678
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.034559938434093586,
+            -0.108476782458867,
+            0.4626146862745032,
+            -0.4416830589690597,
+            0.15666503202161067
+          ]
+        },
+        {
+          "positionCoefficients": [
+            -0.03283153465777392,
+            -0.08095445845975822,
+            0.36109283733662323,
+            -0.3311321295212848,
+            0.1166568199599676
+          ]
+        }
+      ]
+    }
+  ],
+  "sourceCheckpointSha256": "a41db9cfd3552d2cdf4a7dfd9433ef483448920600f264251e8291a14acdf9e6",
+  "sourceTraceSha256": [
+    "b7ed00fd361b0a2a7e6fddc12b7e95145c85e606bf6d84818c9964547cb18014",
+    "1a6a1aa4887d46d4ab2b0196fa23c91d5eb8b1b927defdee2346c8cde554bbed",
+    "d04746777b84ac6a30081a404140c0eaab42d80edff49474557d0a04bba342a0",
+    "f5310a646bf2ed8d87b1b7f9d7d6497b365322065d3403e92014b963096db94f"
+  ],
+  "fitSeeds": [
+    17017130,
+    17017131
+  ],
+  "hypothesisSha256": "8fbda965b6bfc8eabee2b149afdff4e52cf10c57db2a75247f3576175dec38d2",
+  "scope": "Frozen developmental conditional material-point hypothesis. Pure local joint reference, no world lock or root force; no acceptance claim."
+}

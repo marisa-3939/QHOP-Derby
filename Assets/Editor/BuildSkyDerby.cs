@@ -173,9 +173,18 @@ public static class BuildSkyDerby
         BuildPlayer(Scene,"Builds/SkyDerby/SkyDerby.exe");
     }
 
+    [MenuItem("QHOP/Sky Islands/Build eight-horse race")]
+    public static void RacePlayer()
+    {
+        string folder = QHop.HorseExperimentSettings.Text("sky-race-build","Builds/SkyAudioRace");
+        BuildPlayer(Scene,Path.Combine(folder,"SkyIslandRace.exe"));
+        File.Copy("Assets/Resources/SkyRaceAudio/Credits.md",Path.Combine(folder,"Audio Credits.md"),true);
+    }
+
     [MenuItem("QHOP/Sky Islands/Build configurable course preview player")]
     public static void SeasonRelayPlayer(){
-        BuildPlayer("Assets/Scenes/SeasonRelayTest.unity","Builds/SeasonRelayTest/SeasonRelayTest.exe");
+        string folder = QHop.HorseExperimentSettings.Text("sky-preview-build","Builds/SeasonRelayTest");
+        BuildPlayer("Assets/Scenes/SeasonRelayTest.unity",Path.Combine(folder,"SeasonRelayTest.exe"));
     }
 
     static void InstallCourseHaze()
@@ -210,7 +219,8 @@ public static class BuildSkyDerby
     static void BuildPlayer(string scene,string executable)
     {
         InstallCourseHaze();
-        var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{scene},locationPathName=executable,target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development});
+        var options=QHop.HorseExperimentSettings.Text("sky-release")=="1"?BuildOptions.None:BuildOptions.Development;
+        var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{scene},locationPathName=executable,target=BuildTarget.StandaloneWindows64,options=options});
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Sky player build failed");
     }
 }

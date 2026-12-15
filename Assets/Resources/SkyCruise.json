@@ -1,0 +1,13 @@
+{
+  "contract": "unified-gait-v2:absolute-28;20hz-policy;100hz-drive;50ms-interpolation;causal-route-state",
+  "build": "b5af0fe39ddb7d700a6963ea582bdb79692c07d65dcc13906c5a8e53d4dc68fb",
+  "checkpoint_sha256": "ac084878daf5c4a42d3a9b576ad9fa1e5566861a756fb096bcd95c8245133d41",
+  "onnx_sha256": "cdd7430d2b4d9f2597f26edf274b20f0dcee0718ac4d6effe8a5e09ceebcddf8",
+  "observation": 1389,
+  "action": 28,
+  "vision_features": 177,
+  "memory": 128,
+  "max_onnx_error": 1.1438969522714615e-06,
+  "profile": "cruise",
+  "batch_size": 8
+}

@@ -70,14 +70,15 @@ public static class CulturalCourseLayoutReview
             var replay=new SkyLayout(3939,seed,preview.themes);
             var custom=new SkyLayout(3939,seed,themes,0,ranked);
             int n=new System.Random(seed).Next(1,4);
-            if(formal.zones.Count!=n+2 || formal.route.Length<2699.9f || formal.route.Length>3300.1f ||
+            if(formal.zones.Count!=n+2 || formal.CourseMetres<SkyLayout.MinimumMetres-.1f || formal.CourseMetres>SkyLayout.MaximumMetres+.1f ||
                 formal.route.Hash!=replay.route.Hash || formal.route.Hash!=custom.route.Hash ||
                 !formal.zones.SequenceEqual(replay.zones) || custom.zones.Count!=n+2 ||
                 !custom.zones.Skip(1).Take(n).All(z=>ranked.Take(n).Contains(z.theme)) ||
                 custom.zones.Skip(1).Take(n).Select(z=>z.theme).Distinct().Count()!=n)
                 throw new Exception("Seed or rank isolation: "+seed);
-            Debug.Log($"MIX_LAYOUT seed={seed} count={n} metres={formal.route.Length:F2}");
+            Debug.Log($"MIX_LAYOUT seed={seed} count={n} metres={formal.CourseMetres:F2} physics={formal.route.Length:F2}");
         }
+        SkyPlacementReview.CheckMixed(themes);
         preview.priority.Add(ranked[0]);
         for(int i=0;i<2;i++){
             preview.OpenObservation();var o=preview.Observer;

@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "walk": 0.7,
+  "turn": 1.2,
+  "trot": [1.2, 1.6, 2.0],
+  "canter": 3.0,
+  "gallop": 4.0,
+  "speedTolerance": 0.2,
+  "angleFilterSeconds": 0.04,
+  "strengthFilterSeconds": 0.1
+}

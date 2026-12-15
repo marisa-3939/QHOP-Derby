@@ -31,7 +31,9 @@ namespace QHop.Sky
         {
             public int seed,spill=-1,relocatedTrees; public float station,depth,bias,radius; public Vector2 size;
             public Vector3 center,hub; public Quaternion heading; public SkyBiome biome; public MeadowKingdom kit=>biome.kingdom;
-            public Vector3[] rim,shore,original,unpadded; public float waterLevel; public bool skyLake,forest,giant;
+            public Vector3[] rim,shore,original,unpadded; public float waterLevel; public bool skyLake,forest,giant,satellite;
+            public int stairDirection;
+            public bool procession=>stairDirection!=0;
             public bool HasBuilding=>features.Exists(f=>biome.IsBuilding(f.model));
             public int farmShape=-1;public bool farm=>farmShape>=0;
             public readonly List<Feature> features=new List<Feature>();
@@ -70,6 +72,9 @@ namespace QHop.Sky
             for(float s=0;s<layout.route.Length+3;s+=3)road.Add(layout.route.Sample(Mathf.Min(s,layout.route.Length)).position);
             var green=layout.zones.FindAll(z=>z.theme.Procedural);
             if(green.Count==0)return;
+            // Claim the two flanking stairways first. With the short S bends a
+            // centrepiece reserved first can force both stairs behind its rock.
+            foreach(var zone in green)if(zone.theme.season==SkyBiome.Climate.Shrine)ReserveTorii(zone);
             foreach(var zone in green)if(zone.theme.Frozen || zone.theme.Cultural)ReserveLandmark(zone);
             int giantCount=plans.Count;
             var host=green[random.Next(green.Count)];
@@ -137,7 +142,7 @@ namespace QHop.Sky
             foreach(var zone in green){
                 for(int side=-1;side<=1;side+=2){
                     for(float s=zone.start+Range(7,19);s<zone.end-5;s+=Range(16,25)){
-                        float radius=Range(2.4f,4.7f);
+                        float radius=Range(4.3f,7.5f);
                         float bestClearance=0,bestStation=0,bestOffset=0;
                         for(int attempt=0;attempt<5;attempt++){
                             float station=Mathf.Clamp(s+Range(-6,6),zone.start+4,zone.end-4);
@@ -156,21 +161,82 @@ namespace QHop.Sky
                 }
             }
             foreach(var zone in green)if(zone.theme.kingdom)PlantElders(zone);
+            if(layout.MetresPerUnit>1)Skyline();
+        }
+
+        // Reserve a layered skyline specifically on the side visible in a race.
+        // Use actual XZ clearance, including the bend and the islands already planned.
+        void Skyline(){
+            var rng=new Random(plans[0].seed ^ 31789);
+            float R(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
+            for(int row=0;row<3;row++){
+                float step=row==0?20:row==1?37:31;
+                for(float s=-65+R(0,step);s<layout.route.Length+72;s+=step*R(.84f,1.17f)){
+                    for(int attempt=0;attempt<12;attempt++){
+                        float at=s+R(-.48f,.48f)*step;
+                        var f=layout.route.Sample(at);
+                        var theme=layout.Theme(at,out _,out _);
+                        float r=row==0?R(5.8f,10.8f):row==1?R(12,21):R(8,16);
+                        float offset=row==0?R(43,77):row==1?R(96,149):R(158,224);
+                        float y=row==0?R(-8,2):row==1?R(-9,3):R(-4,7);
+                        var center=f.position-f.right*offset+Vector3.up*y;
+                        if(row==0 && plans.Exists(q=>q.giant && Mathf.Abs(q.station-at)<r+24))continue;
+                        if(road.Exists(v=>Flat(v-center)<TrackClearance+r+1) ||
+                            plans.Exists(q=>Flat(q.center-center)<q.radius+r+2.5f))continue;
+                        var ring=new Vector3[13];
+                        for(int i=0;i<ring.Length;i++){
+                            var dir=Dir(2*Mathf.PI*i/ring.Length);
+                            ring[i]=new Vector3(dir.x*.82f,0,dir.z)*(r*R(.89f,1));
+                        }
+                        var heading=Quaternion.LookRotation(-f.tangent,Vector3.up);
+                        plans.Add(new Plan{satellite=true,biome=theme,station=at,center=center,seed=rng.Next(),
+                            size=new Vector2(.82f*r,r),radius=r,depth=r*R(.79f,1.29f),
+                            heading=heading,rim=ring,original=ring,unpadded=ring});
+                        break;
+                    }
+                }
+            }
+        }
+
+        void ReserveTorii(SkyLayout.Zone zone){
+            float middle=(zone.start+zone.end)*.5f;
+            var axis=layout.route.Sample(middle);
+            int pairs=Mathf.Clamp(Mathf.RoundToInt((zone.end-zone.start)/68),1,4);
+            int groups=2*pairs;
+            for(int j=0;j<groups;j++){
+                float side=j%2==0?-1:1;
+                float shift=side*(28f+((zone.end-zone.start)*.44f-28f)*(j/2)/Mathf.Max(1,pairs-1));
+                float station=middle+shift;
+                float radius=Range(9.25f,10.85f);
+                var f=layout.route.Sample(station);
+                for(int k=0;k<18;k++){
+                    float offset=TrackClearance+radius+2+k*3;
+                    var center=f.position-f.right*offset+Vector3.up*(2.1f-(j%2)*1.5f+(j/2%2)*2.5f);
+                    // The pair beside the shrine frames the steps even on the
+                    // inside of a turn, where adjacent surface normals converge.
+                    if(j<2)center+=axis.tangent*(shift-Vector3.Dot(center-axis.position,axis.tangent));
+                    if(road.Exists(v=>Flat(v-center)<TrackClearance+radius) ||
+                       plans.Exists(q=>Flat(q.center-center)<q.radius+radius+2))continue;
+                    var ring=new Vector3[14];
+                    for(int i=0;i<ring.Length;i++){
+                        var dir=Dir(2*Mathf.PI*i/ring.Length);
+                        ring[i]=VignettePoint(dir,radius*Range(.92f,1));
+                    }
+                    plans.Add(new Plan{stairDirection=side<0?1:-1,biome=zone.theme,station=station,center=center,seed=random.Next(),
+                        size=new Vector2(radius*.84f,radius),radius=radius,depth=radius*1.28f,
+                        heading=Quaternion.LookRotation(j<2?-axis.tangent:-f.tangent,Vector3.up),rim=ring,original=ring,unpadded=ring});
+                    break;
+                }
+            }
+            Vector3 VignettePoint(Vector3 d,float r)=>new Vector3(d.x*.84f*r,0,d.z*r);
         }
 
         void ReserveLandmark(SkyLayout.Zone zone){
             float station=Mathf.Lerp(zone.start,zone.end,Range(.45f,.55f));
-            if(zone.theme.season==SkyBiome.Climate.Shrine)station=Mathf.Min(zone.end-65,(zone.start+zone.end)*.5f+100);
             var frame=layout.route.Sample(station);
-            float radius=Range(36,44);
-            int side=random.Next(2)==0?-1:1;
-            if(zone.theme.Cultural){
-                // Favour the side the following camera looks into on the approach.
-                var eye=SkyCourseObserver.Pose(layout.route,station-150,0);
-                float Alignment(int sign)=>Vector3.Dot(eye.rotation*Vector3.forward,
-                    (frame.position+sign*frame.right*92-eye.position).normalized);
-                side=Alignment(1)>Alignment(-1)?1:-1;
-            }
+            float radius=zone.theme.Cultural?Range(33,37):Range(36,42);
+            random.Next(2); // preserve the legacy seed sequence after the old side draw
+            const int side=-1;
             var p=new Plan{giant=true,seed=random.Next(),station=station,biome=zone.theme,
                 heading=Quaternion.Euler(0,Range(0,360),0),size=new Vector2(radius,radius*Range(.77f,.91f)),depth=radius*Range(.59f,.77f)};
             var rim=new Vector3[28];float phase=Range(0,6.28f);
@@ -181,13 +247,16 @@ namespace QHop.Sky
                 p.radius=Mathf.Max(p.radius,Flat(rim[i]));
             }
             p.rim=p.original=p.unpadded=rim;
-            float offset=zone.theme.Cultural?Range(86,97):Range(124,145);
+            float offset=zone.theme.Cultural?Range(71,76):Range(112,128);
+            if(zone.theme.season==SkyBiome.Climate.Shrine)offset+=18;
             float gap=zone.theme.Cultural?TrackClearance+1:62;
-            for(int i=0;;i++){
-                p.center=frame.position+frame.right*(side*offset)+Vector3.down*7;
+            // Keep the skyline inside the upper third of the right-side camera.
+            float drop=zone.theme.season==SkyBiome.Climate.Bamboo?12.8f:zone.theme.Cultural?9.6f:radius*.69f;
+            if(zone.theme.season==SkyBiome.Climate.Osaka)drop=12.4f;
+            for(;;offset+=6){
+                p.center=frame.position+frame.right*(side*offset)+Vector3.down*drop;
                 if(!road.Exists(v=>Flat(v-p.center)<p.radius+gap) &&
                    !plans.Exists(q=>Flat(q.center-p.center)<q.radius+p.radius+4))break;
-                side=-side;if(i%2==1)offset+=12;
             }
             if(p.biome.Cultural)p.heading=Quaternion.LookRotation(frame.tangent*side,Vector3.up);
             plans.Add(p);
@@ -243,7 +312,7 @@ namespace QHop.Sky
         }
         void TryIsland(SkyLayout.Zone zone,bool sky,bool pond){
             float s=Range(zone.start+8,zone.end-8);
-            float r=sky?Range(11,18):pond?Range(10,16):Mathf.Lerp(3,21,Mathf.Pow(Range(0,1),1.45f));
+            float r=sky?Range(14,21):pond?Range(13,19):Mathf.Lerp(7,26,Mathf.Pow(Range(0,1),1.16f));
             float offset=(random.Next(2)*2-1)*(r*.6f+(sky?Range(34,50):Range(32,94)));
             PlaceIsland(zone,s,r,offset,sky,pond,false);
         }
@@ -259,6 +328,7 @@ namespace QHop.Sky
                 heading=Quaternion.Euler(0,Range(0,360),0),size=new Vector2(r,r*Range(.72f,1.18f)),
                 depth=r*Range(.85f,1.48f),bias=Range(.06f,.98f)};
             if(sky && !RideView(zone,plan.center))return;
+            if(offset>0)plan.center.y=Mathf.Min(plan.center.y,f.position.y-6);
             if(neighbour!=null)plan.center.y=neighbour.center.y+Range(-2,2);
             bool adjacentLake=neighbour!=null || plan.farm && plans.Exists(q=>q.shore!=null && Mathf.Abs(plan.center.y-q.center.y)<8 &&
                 Flat(q.center-plan.center)<q.radius+r+16);
@@ -559,8 +629,8 @@ namespace QHop.Sky
                 }
             }
             mesh.Build("Cut stone and grass",root,p.biome.Rock);
-            if(p.giant){
-                if(p.biome.Cultural)CulturalLandmark.Build(root,p,rim);
+            if(p.giant || p.procession || p.satellite){
+                if(p.biome.Cultural || p.satellite)CulturalLandmark.Build(root,p,rim,wallMesh,mesh);
                 else SnowMountain.Build(root,p,rim);
                 return;
             }
