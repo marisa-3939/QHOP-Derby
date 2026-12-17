@@ -28,7 +28,7 @@ namespace QHop.Sky
         readonly List<Bay> bays=new List<Bay>();
         readonly SkyLayout layout;
         public static Color WaterColor {get{var c=SkyMesh.Paint("4698b2");c.a=.25f;return c;}}
-        public MeadowBasin(SkyLayout layout,int seed,System.Func<float,int,float> baseRim){
+        public MeadowBasin(SkyLayout layout,int seed,System.Func<float,int,float> baseRim,SkyCourseObstacles obstacles){
             this.layout=layout;
             var rng=new Random(seed^170993);
             float R(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
@@ -57,6 +57,7 @@ namespace QHop.Sky
                     }
                     if(!bay.pond && !bay.building){bay.width=1.15f;bay.length=2.1f;}
                     if(bay.building)bay.side=-1;
+                    if(bay.side<0 && obstacles.MeadowAt(s,bay.length+4)!=null)continue;
                     float original=baseRim(s,bay.side);
                     float maxHalf=Mathf.Max(1.3f,(original+1.8f-13.2f-.9f)*.5f);
                     if(bay.width>maxHalf){
@@ -73,19 +74,24 @@ namespace QHop.Sky
         }
         internal IReadOnlyList<Bay> Bays=>bays;
         internal void Remove(Bay bay)=>bays.Remove(bay);
-        readonly List<(float station,int side,float width)> margins=new List<(float,int,float)>();
-        internal void Margin(float station,int side,float width)=>margins.Add((station,side,width));
+        readonly List<(float station,int side,float width,bool roots)> margins=new List<(float,int,float,bool)>();
+        internal void Margin(float station,int side,float width,bool roots=false)=>margins.Add((station,side,width,roots));
         public Bay Find(float s,int side){
             foreach(var b in bays)if(b.side==side && Mathf.Abs(b.station-s)<b.length+4.5f)return b;
             return null;
         }
         public float Extra(float s,int side,float original){
             float margin=0;
-            foreach(var m in margins)if(m.side==side && Mathf.Abs(m.station-s)<3.5f)
-                margin=Mathf.Max(margin,(m.width-original)*(1-Mathf.SmoothStep(0,1,Mathf.Abs(m.station-s)/3.5f)));
-            var b=Find(s,side);if(b==null)return Mathf.Clamp(margin,0,2.1f);
+            foreach(var m in margins){
+                if(m.side!=side)continue;
+                float distance=Mathf.Abs(m.station-s);
+                float falloff=m.roots?Mathf.InverseLerp(2,8,distance):distance/3.5f;
+                float extra=Mathf.Min(m.width-original,m.roots?6f:2.1f);
+                margin=Mathf.Max(margin,extra*(1-Mathf.SmoothStep(0,1,falloff)));
+            }
+            var b=Find(s,side);if(b==null)return margin;
             float weight=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(b.length,b.length+4.5f,Mathf.Abs(s-b.station)));
-            return Mathf.Max(Mathf.Clamp(margin,0,2.1f),Mathf.Clamp(b.lateral+b.width+.9f-original,0,2.1f)*weight);
+            return Mathf.Max(margin,Mathf.Clamp(b.lateral+b.width+.9f-original,0,2.1f)*weight);
         }
         public float Drop(float s,int side,float original){
             var b=Find(s,side);if(b==null)return original;

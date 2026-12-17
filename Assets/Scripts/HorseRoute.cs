@@ -207,12 +207,14 @@ namespace QHop
         readonly HorseRoute route;
         readonly HorseRoute gateRoute;
         readonly float[] lineGates;
+        readonly HorseOrderedGateReward gateReward;
         readonly float finishStation;
         int gateIndex;
+        float lastGate;
         public HorseRouteProgress(HorseRoute route,Vector3 position,HorseRoute gateRoute=null,float[] lineGates=null,
-            float? finishStation=null)
+            HorseOrderedGateReward gateReward=null,float? finishStation=null)
         {
-            this.route=route;this.gateRoute=gateRoute??route;this.lineGates=lineGates;
+            this.route=route;this.gateRoute=gateRoute??route;this.lineGates=lineGates;this.gateReward=gateReward;
             this.finishStation=finishStation??this.gateRoute.RaceLength;
             if(!float.IsFinite(this.finishStation)||this.finishStation<=0f||this.finishStation>this.gateRoute.RaceLength)
                 throw new ArgumentException("Finish station must be on the physical route",nameof(finishStation));
@@ -224,6 +226,7 @@ namespace QHop
             float travel=Vector3.Distance(old,position);
             var projected=route.Project(position,S,Mathf.Max(.15f,travel*2f));
             S=projected.s;
+            gateReward?.BeginStep(dt);
             // Consume every gate crossed by this single plausible displacement,
             // in crossing-time order. The final remainder can be < one tick.
             bool plausible=travel<=Mathf.Max(.4f,Mathf.Abs(speed)*dt*2f+.15f);
@@ -243,11 +246,19 @@ namespace QHop
                     if(Mathf.Abs(Vector3.Dot(crossing-gate.position,gate.right))>gateRoute.HalfWidth)break;
                     previousFraction=t;
                     bool finish=NextGate>=finishStation-FinishGateTolerance;
+                    if(gateReward!=null)
+                    {
+                        var sample=route.Sample(lineGates[gateIndex]);
+                        float lateral=Vector3.Dot(crossing-sample.position,sample.right);
+                        gateReward.Cross(sample.s,lateral,NextGate-lastGate,gateReward.Clock-(1d-t)*dt,finish);
+                    }
+                    lastGate=NextGate;
                     if(finish){Finished=true;FinishFraction=t;}
                     else {NextGate=Mathf.Min(finishStation,NextGate+GateSpacing);gateIndex++;}
                 }
             }
             float credited=Mathf.Min(S,lineGates==null?NextGate:lineGates[gateIndex]);
+            if(gateReward!=null&&!Finished)gateReward.Observe(credited,projected.lateral,eligible&&plausible&&speed>0f);
             float delta=eligible && plausible && Mathf.Abs(projected.lateral)<=route.HalfWidth?
                 Mathf.Max(0,credited-HighWater):0f;
             // Invalid movement consumes its high water too; returning cannot cash it in.

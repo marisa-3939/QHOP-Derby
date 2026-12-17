@@ -17,6 +17,7 @@ namespace QHop
         public float lateralErrorIntegral,insideTime,routeTime,trackingIntegral,slipIntegral,hoofContactTime,commandInfeasibleTime;
         public int falls;
         public HorseGentleRouteMetrics gentleRoute;
+        public HorseOrderedGateReward gateReward;
         internal HorseCondition previousCondition;
     }
     public sealed class HorseRaceSession
@@ -24,6 +25,8 @@ namespace QHop
         readonly IReadOnlyList<HorseActor> horses;
         readonly HorseRaceResult[] results;
         readonly HorseRouteProgress[] progress;
+        readonly HorseRoute physicalTrack;
+        readonly float[] physicalStations;
         readonly float timeout;
         readonly bool fixedWindow,fallTerminatesEpisode;
         readonly float? finishStation;
@@ -36,11 +39,14 @@ namespace QHop
         public float NextGateFor(int horseId)=>progress[horseId].NextGate;
         public bool Complete {get;private set;}
         public HorseRaceSession(IReadOnlyList<HorseActor> horses,float distance,float timeout,bool fixedWindow=false,bool fallTerminatesEpisode=false,HorseRoute route=null,
-            float? finishStation=null)
+            HorseRoute physicalTrack=null,float? finishStation=null)
         {
             this.horses=horses;this.timeout=timeout;this.fixedWindow=fixedWindow;this.fallTerminatesEpisode=fallTerminatesEpisode;
             Route=route??HorseRoute.Preset("straight",distance);
+            this.physicalTrack=physicalTrack;
             this.finishStation=finishStation;
+            float[] lineGates=physicalTrack==null?null:HorseCourseLine.GateStations(physicalTrack,Route,finishStation);
+            physicalStations=physicalTrack==null||physicalTrack==Route?null:new float[horses.Count];
             HorseGentleRoute.TryDescribe(Route.Definition.name, out HorseGentleRoute.Bend[] gentleBends, out _);
             results=new HorseRaceResult[horses.Count];progress=new HorseRouteProgress[horses.Count];
             for(int i=0;i<horses.Count;i++)
@@ -48,7 +54,12 @@ namespace QHop
                 horses[i].BindRoute(Route);
                 results[i]=new HorseRaceResult{previousCondition=horses[i].Condition};
                 if (gentleBends != null) results[i].gentleRoute = new HorseGentleRouteMetrics(gentleBends);
-                progress[i]=new HorseRouteProgress(Route,horses[i].Torso.position,finishStation:finishStation);
+                if(physicalTrack!=null)
+                {
+                    var spawn=Route.Sample(0f);
+                    results[i].gateReward=new HorseOrderedGateReward(Vector3.Dot(horses[i].Torso.position-spawn.position,spawn.right));
+                }
+                progress[i]=new HorseRouteProgress(Route,horses[i].Torso.position,physicalTrack,lineGates,results[i].gateReward,finishStation);
             }
         }
         public void Step(float dt)
@@ -65,7 +76,7 @@ namespace QHop
                 if(r.previousCondition!=HorseCondition.Fallen&&horse.Condition==HorseCondition.Fallen)r.falls++;
                 r.previousCondition=horse.Condition;
                 if(fallTerminatesEpisode&&horse.Condition==HorseCondition.Fallen)
-                {r.dnf=true;r.reason="fall";r.settledTime=Elapsed;horse.RetireFromRace();changed=true;continue;}
+                {r.gateReward?.BeginStep(0f);r.dnf=true;r.reason="fall";r.settledTime=Elapsed;horse.RetireFromRace();changed=true;continue;}
                 // Score the original fall location even when the loose body slides
                 // through a gate or is kicked off the track during the penalty.
                 if (horse.PassiveFall) { p = horse.FallPosition; velocity = Vector3.zero; }
@@ -74,6 +85,12 @@ namespace QHop
                 bool active=horse.IsPolicyActive&&!horse.Torso.IsSleeping();
                 bool upright=Vector3.Dot(horse.Torso.rotation*Vector3.up,Vector3.up)>.55f&&horse.TorsoClearance>horse.RestTorsoClearance*.65f;
                 float boundaryLateral=projection.lateral;
+                if(physicalStations!=null)
+                {
+                    var boundary=physicalTrack.Project(p,physicalStations[i],Mathf.Max(.2f,velocity.magnitude*dt*2f+.1f));
+                    physicalStations[i]=boundary.s;
+                    boundaryLateral=boundary.lateral;
+                }
                 bool within=Mathf.Abs(boundaryLateral)<=Route.HalfWidth;
                 bool eligible=active&&upright&&!horse.TorsoGrounded&&within;
                 r.routeTime+=dt;r.lateralErrorIntegral+=Mathf.Abs(projection.lateral)*dt;

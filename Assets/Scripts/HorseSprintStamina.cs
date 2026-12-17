@@ -7,11 +7,26 @@ namespace QHop
     {
         public const double MaxSprintSeconds = 60d;
         public const double FullChargeSeconds = 15d;
-        public double RemainingSeconds { get; private set; } = MaxSprintSeconds;
+        public double Capacity { get; }
+        readonly double rechargeSeconds;
+        public double RemainingSeconds { get; private set; }
         public bool Sprinting { get; private set; }
+        public bool Ready => !Sprinting && RemainingSeconds >= Capacity;
+
+        public HorseSprintStamina() : this(MaxSprintSeconds, FullChargeSeconds) { }
+
+        public HorseSprintStamina(double capacity, double rechargeSeconds)
+        {
+            if (!(capacity > 0 && capacity <= MaxSprintSeconds))
+                throw new ArgumentOutOfRangeException(nameof(capacity));
+            if (!(rechargeSeconds > 0 && rechargeSeconds < double.PositiveInfinity))
+                throw new ArgumentOutOfRangeException(nameof(rechargeSeconds));
+            Capacity = RemainingSeconds = capacity;
+            this.rechargeSeconds = rechargeSeconds;
+        }
 
         // Use simulation time from the request, including the initial acceleration.
-        public float SprintAge => (float)(MaxSprintSeconds - RemainingSeconds);
+        public float SprintAge => (float)(Capacity - RemainingSeconds);
         public float ShiftBlend => Smooth(SprintAge / 5f);
 
         // Triples are seconds since this horse's request, transition duration, target Hz.
@@ -49,7 +64,7 @@ namespace QHop
 
         public bool TryRequest(bool runningAtCruise)
         {
-            if (!runningAtCruise || Sprinting || RemainingSeconds < MaxSprintSeconds)
+            if (!runningAtCruise || !Ready)
                 return false;
             Sprinting = true;
             return true;
@@ -72,8 +87,8 @@ namespace QHop
             }
             if (movingAtCruise)
             {
-                RemainingSeconds += simulationSeconds * MaxSprintSeconds / FullChargeSeconds;
-                if (RemainingSeconds >= MaxSprintSeconds - 0.00001d) RemainingSeconds = MaxSprintSeconds;
+                RemainingSeconds += simulationSeconds * Capacity / rechargeSeconds;
+                if (RemainingSeconds >= Capacity - 0.00001d) RemainingSeconds = Capacity;
             }
             return false;
         }

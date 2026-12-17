@@ -47,6 +47,7 @@ public sealed class SkyCourseObservationWindow:EditorWindow
             roadSeed=game.routeSeed;scenerySeed=game.scenerySeed;game.OpenObservation();sceneryStart=now;FocusCourse();refresh=true;
         }
         if(moving){Observer.Seek(Observer.Distance+dt*18/game.Layout.MetresPerUnit);moving=Observer.Distance<Observer.Length;refresh=true;}
+        else if(Observer.TickObstacle(dt))refresh=true;
         if(game.HasWindmills && now-lastSceneryFrame>=1.0/30){
             game.SetSceneryTime(now-sceneryStart);
             lastSceneryFrame=now;refresh=true;
@@ -104,6 +105,18 @@ public sealed class SkyCourseObservationWindow:EditorWindow
         float pos=EditorGUILayout.Slider("观赛镜头里程 (m)",Observer.Distance*game.Layout.MetresPerUnit,0,game.Layout.CourseMetres)/game.Layout.MetresPerUnit;
         if(EditorGUI.EndChangeCheck()){moving=false;Observer.Seek(pos);refresh=true;}
         GUILayout.BeginHorizontal();
+        if(GUILayout.Button(game.ObstaclesEnabled?"障碍已开":"障碍已关")){
+            moving=false;game.ToggleObstacles();refresh=true;
+        }
+        using(new EditorGUI.DisabledScope(Observer.ObstacleCount==0)){
+            if(GUILayout.Button("上个障碍"))JumpObstacle(true);
+            if(GUILayout.Button("下个障碍"))JumpObstacle(false);
+        }
+        using(new EditorGUI.DisabledScope(!Observer.CanReplay)){
+            if(GUILayout.Button("重播机关")){moving=false;Observer.ReplayObstacle();refresh=true;}
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
         if(GUILayout.Button(moving?"暂停":"沿路移动")){
             if(!moving && Observer.Distance>=Observer.Length)Observer.Seek(0);
             moving=!moving;refresh=true;
@@ -122,5 +135,11 @@ public sealed class SkyCourseObservationWindow:EditorWindow
             GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit,false);
         }
         EditorGUILayout.HelpBox("Scene 窗口是独立的自由视角。拖动里程可从外部观察橙色镜头和小岛上浮。",MessageType.None);
+    }
+    void JumpObstacle(bool previous){
+        moving=false;
+        Observer.VisitObstacle(previous);
+        refresh=true;
+        FocusCourse();
     }
 }

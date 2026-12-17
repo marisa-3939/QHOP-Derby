@@ -26,6 +26,7 @@ namespace QHop.Sky
                     new[]{girth*.67f,girth*.38f,girth*.12f},7);
             }
             if(baseOnly)return;
+            if(brackets)CulturalLandmark.Brackets(mesh,knee,girth,lean.normalized);
             moss=SkyMesh.Paint("93432e");
             var scarlet=SkyMesh.Paint("ce5533");var amber=SkyMesh.Paint("f1a13e");
             void LeafCluster(Vector3 center,Color tint){

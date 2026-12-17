@@ -89,42 +89,9 @@ def impact(i):
     s.save(f'Impact-{i}',.94)
 
 
-def dazed():
-    s = Strike(1.37, 781)
-    # Two answering birds. Each whistle bends continuously, with a quick
-    # intake, a bright crest and a softer, breathy tail.
-    calls = [
-        # onset, duration, start / crest / end Hz, crest position, amplitude
-        (.008, .132, 1380, 2730, 1820, .61, .86),
-        (.150, .088, 1790, 3060, 2340, .70, .66),
-        (.292, .157, 2070, 2530, 1220, .27, .79),
-        (.490, .095, 1450, 2480, 2090, .72, .72),
-        (.590, .116, 1700, 2880, 1610, .50, .68),
-        (.749, .151, 2060, 2610, 1290, .31, .60),
-        (.930, .078, 1610, 2730, 2240, .74, .47),
-        (1.022, .173, 1830, 2430, 1190, .32, .43),
-    ]
-    for start, duration, low, high, end, crest, amp in calls:
-        t = np.arange(round(duration*SR))/SR
-        u = t/duration
-        rise = np.sin(np.minimum(u/crest, 1)*np.pi/2)
-        fall = np.sin(np.maximum((u-crest)/(1-crest), 0)*np.pi/2)
-        freq = low+(high-low)*rise-(high-end)*fall**2
-        freq *= 1+.021*np.sin(tau*(25*t+37*t*t))*u
-        phase = tau*np.cumsum(freq)/SR
-        env = np.sin(np.pi*u)**.85*(1-.35*u)
-        chirp = amp*env*(np.sin(phase)+.105*np.sin(2*phase)+.026*np.sin(3*phase))
-        s.add(start, chirp)
-        s.add(start+.058, .087*chirp)
-        s.layer(start, .026*amp, .008, .038, (2800,6600))
-    # Whistles have much higher perceived loudness than short impacts.
-    s.save('Dazed', .68, gain=.29)
-
-
 if __name__ == '__main__':
     for ground in ('Sand','Grass','Snow'):
         for index in range(4):
             hoof(ground,index)
     for index in range(3):
         impact(index)
-    dazed()

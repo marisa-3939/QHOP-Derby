@@ -8,12 +8,15 @@ using UnityEngine;
 // Edit-mode smoke test for the actual course observer, without a Player build.
 public static class SkyCourseObservationReview
 {
-    static void InspectSnowRoof(SkyDerby game,Transform snow){
+    static void InspectSnowRoof(SkyDerby game){
         var route=game.Layout.route;
-        var roof=snow.gameObject.AddComponent<MeshCollider>();
+        // At the starting line every breakaway span is still present. Include its
+        // separate snow mesh in the same coverage test as the permanent rails.
+        var roofs=game.GetComponentsInChildren<MeshFilter>().Where(m=>m.name=="Fence snow")
+            .Select(m=>m.gameObject.AddComponent<MeshCollider>()).ToArray();
         bool backfaces=Physics.queriesHitBackfaces;
         try{
-            roof.sharedMesh=snow.GetComponent<MeshFilter>().sharedMesh;
+            foreach(var roof in roofs)roof.sharedMesh=roof.GetComponent<MeshFilter>().sharedMesh;
             Physics.queriesHitBackfaces=true;Physics.SyncTransforms();
             int count=Mathf.CeilToInt((route.Length+14)/3),samples=0;
             float minimum=float.PositiveInfinity;
@@ -26,19 +29,26 @@ public static class SkyCourseObservationReview
                 foreach(float x in new[]{-.062f,0,.062f})foreach(float t in new[]{.12f,.5f,.88f}){
                     var p=Vector3.Lerp(a.position+a.right*(side*12+x),b.position+b.right*(side*12+x),t)+Vector3.up*y;
                     var ray=new Ray(p+Vector3.up*.21f,Vector3.down);
-                    if(!roof.Raycast(ray,out var hit,.23f) || hit.point.y-p.y<=.072f)
+                    float coverage=float.NegativeInfinity;
+                    foreach(var roof in roofs)
+                        if(roof.Raycast(ray,out var hit,.23f))coverage=Mathf.Max(coverage,hit.point.y-p.y);
+                    if(coverage<=.072f)
                         throw new Exception($"Fence snow gap at station {s0}, side {side}, height {y}, across {x}");
-                    minimum=Mathf.Min(minimum,hit.point.y-p.y);samples++;
+                    minimum=Mathf.Min(minimum,coverage);samples++;
                 }
             }
             Debug.Log($"FENCE_ROOF_OK samples={samples} minAboveRailCenter={minimum:F3}m");
-        }finally{Physics.queriesHitBackfaces=backfaces;UnityEngine.Object.DestroyImmediate(roof);}
+        }finally{
+            Physics.queriesHitBackfaces=backfaces;
+            foreach(var roof in roofs)UnityEngine.Object.DestroyImmediate(roof);
+        }
     }
     public static void Run(){
-        foreach(string name in new[]{"SeasonRelayTest","SkyIslandDerby"}){
+        foreach(var (name,winterCase) in new[]{("SeasonRelayTest",false),("SkyIslandDerby",false),("SeasonRelayTest",true)}){
             var scene=EditorSceneManager.OpenScene("Assets/Scenes/"+name+".unity");
             var game=scene.GetRootGameObjects().Select(g=>g.GetComponent<SkyDerby>()).First(g=>g);
             try{
+                if(winterCase)game.priority.Add(game.themes.Single(t=>t.season==SkyBiome.Climate.Winter));
                 game.OpenObservation();
                 var o=game.Observer;
                 if(game.GetComponentsInChildren<SkyRider>().Length!=0 || o.Mode!=SkyCourseObserver.Trackside ||
@@ -47,7 +57,16 @@ public static class SkyCourseObservationReview
                     throw new Exception("Invalid observation world");
                 var snow=game.transform.Find("Generated sky course/Fence snow");
                 if((snow!=null)!=game.Layout.zones.Any(z=>z.theme.season==SkyBiome.Climate.Winter))throw new Exception("Snow escaped winter fence");
-                if(snow)InspectSnowRoof(game,snow);
+                if(snow)InspectSnowRoof(game);
+                if(winterCase){
+                    int SnowSpans()=>game.GetComponentsInChildren<MeshFilter>().Count(m=>m.name=="Fence snow");
+                    int spans=SnowSpans();
+                    o.Seek(o.Length);
+                    if(spans<2 || SnowSpans()!=1)throw new Exception("Breakaway snow survived the icefall");
+                    o.Seek(0);
+                    if(SnowSpans()!=spans)throw new Exception("Breakaway snow did not rewind");
+                    InspectSnowRoof(game);
+                }
                 var islands=game.GetComponentsInChildren<Transform>().Where(t=>t.name.StartsWith("Meadow island ")).ToArray();
                 var originalView=game.view.transform.position;
                 for(int mode=0;mode<3;mode++){
@@ -92,6 +111,38 @@ public static class SkyCourseObservationReview
                     }finally{cam.targetTexture=null;RenderTexture.active=active;RenderTexture.ReleaseTemporary(rt);UnityEngine.Object.DestroyImmediate(tex);}
                 }
                 Debug.Log($"COURSE_OBSERVATION_OK {name} metres={game.Layout.CourseMetres:F1} units={o.Length:F1} islands={islands.Length} snow={(snow!=null)} layouts=3 rewind=verified");
+                if(winterCase){
+                    int count=o.ObstacleCount,actions=0;
+                    var stops=new float[count];
+                    o.Seek(0);
+                    for(int i=0;i<count;i++){
+                        o.VisitObstacle();
+                        stops[i]=o.Distance;
+                        if(i>0 && stops[i]<=stops[i-1])throw new Exception("Obstacle order changed");
+                        if(!o.CanReplay)continue;
+                        actions++;
+                        if(!o.TickObstacle(4f) || o.TickObstacle(.1f))throw new Exception("Editor demonstration did not settle");
+                        o.SetMode(1);
+                        o.ReplayObstacle();
+                        if(!o.TickObstacle(.35f) || o.Distance!=stops[i])throw new Exception("Editor replay lost the camera");
+                    }
+                    if(actions<2)throw new Exception("Missing snow actions");
+                    o.VisitObstacle();
+                    for(int i=count-1;i>=0;i--){
+                        o.VisitObstacle(true);
+                        if(o.Distance!=stops[i])throw new Exception("Reverse tour skipped a stop");
+                    }
+                    o.Seek(o.Length*.42f);
+                    float saved=o.Distance;
+                    if(o.CanReplay || o.TickObstacle(.1f))throw new Exception("Scrubbing did not end the replay");
+                    for(int i=0;i<2;i++){
+                        game.ToggleObstacles();
+                        o=game.Observer;
+                        if(o.Distance!=saved || o.Mode!=1 || o.ObstacleCount!=(i==0?0:count))
+                            throw new Exception("Editor switch lost the camera or obstacles");
+                    }
+                    Debug.Log($"EDITOR_OBSTACLE_TOUR_OK stops={count} actions={actions} seek=verified toggle=verified");
+                }
             }finally{game.CloseObservation();}
             if(game.transform.Find("Generated sky course"))throw new Exception("Generated objects survived closing");
         }

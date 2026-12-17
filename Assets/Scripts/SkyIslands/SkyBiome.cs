@@ -34,9 +34,10 @@ namespace QHop.Sky
         }
         internal void PlaceProp(GameObject model,Transform parent,Vector3 position,float scale,float yaw)
         {
-            var placed=Instantiate(model,parent,false).transform;
+            bool stoneBridge=kingdom && model==kingdom.bridge;
+            var placed=(stoneBridge?CulturalLandmark.OldAqueduct(parent,Rock):Instantiate(model,parent,false)).transform;
             placed.localPosition=position;
-            placed.localRotation=Quaternion.Euler(0,yaw,0)*model.transform.localRotation;
+            placed.localRotation=Quaternion.Euler(0,yaw,0)*(stoneBridge?Quaternion.identity:model.transform.localRotation);
             placed.localScale*=scale;
             if(model==autumnMill || (kingdom && model==kingdom.mill))
                 SkyWindmill.Attach(placed,windmillRpm);

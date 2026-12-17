@@ -7,7 +7,10 @@ namespace QHop.Sky
 {
     public class SkyLandscape
     {
+        // 120 m of scenery beyond each gate covers even the 87 m broadcast boom.
+        internal const int ExtraRows=40;
         readonly SkyLayout layout;
+        internal readonly SkyCourseObstacles Obstacles;
         readonly Transform root;
         readonly Material mat;
         readonly Random rand;
@@ -38,13 +41,15 @@ namespace QHop.Sky
         }
         float Range(float lo,float hi)=>Mathf.Lerp(lo,hi,(float)rand.NextDouble());
         internal readonly MeadowShelf shelves;
-        public SkyLandscape(SkyLayout layout,Transform root,Material mat,int seed,GameObject lodge)
+        public SkyLandscape(SkyLayout layout,Transform root,Material mat,int seed,GameObject lodge,bool obstacles=true)
         {
             this.layout=layout;this.root=root;this.mat=mat;rand=new Random(seed^152113);
             var r=layout.route;
+            Obstacles=new SkyCourseObstacles(layout,seed,obstacles);
             var strip=new SkyMesh();
             shelves=new MeadowShelf(seed,Array.IndexOf(Environment.GetCommandLineArgs(),"-skyReview")>=0);
             var railSnow=new SkyMesh();
+            var water=new SkyMesh();
             var cliff=new SkyMainCliff(seed,shelves,root);
             var meadowShelf=new SkyMesh();
             Vector3[] previous=null;
@@ -58,12 +63,12 @@ namespace QHop.Sky
             }
             float InitialRim(float s,int side)=>MeadowVerge(s,side)+
                 (side<0?16+5*Mathf.PerlinNoise(phase,s*.036f):16+6*Mathf.PerlinNoise(phase+7,s*.032f));
-            var basins=new MeadowBasin(layout,seed,InitialRim);
+            var basins=new MeadowBasin(layout,seed,InitialRim,Obstacles);
             float VergeDrop(float s,int side,bool green){
                 return green?basins.Drop(s,side,1.38f+.71f*Mathf.Sin(s*.129f+side*phase)+.37f*Mathf.Sin(s*.264f-side*phase)):1.15f;
             }
             float Original(float s,int side)=>InitialRim(s,side)-(layout.Theme(s,out _,out _).Procedural?0:MeadowVerge(s,side));
-            var verge=new MeadowVergePlacement(layout,basins,Original);
+            var verge=new MeadowVergePlacement(layout,basins,Original,Obstacles);
             var coverSeeds=new Random(seed^415763);
             for(float s=12;s<r.Length;s+=Range(9,21)){
                 var theme=layout.Theme(s,out _,out _);int side=rand.Next(2)*2-1;
@@ -98,13 +103,23 @@ namespace QHop.Sky
                     verge.Add(station,side,lateral,size,Range(0,360),geometrySeed,theme,model,tree,cover);
                 }
             }
+            // Use the same ground-fit solver as ordinary roadside planting.
+            foreach(int end in new[]{-1,1})for(float d=9;d<116;d+=Range(7,14)){
+                float s=end<0?-d:r.Length+d;
+                var theme=layout.Theme(s,out _,out _);
+                foreach(int side in new[]{-1,1}){
+                    int key=rand.Next();
+                    verge.Add(s,side,Range(14.5f,16.5f),Range(.86f,1.34f),Range(0,360),key,theme,null,
+                        theme.Tree(rand.Next(4),key),null);
+                }
+            }
             verge.Solve();
             var vergeGround=new MeadowGround(null);
             // Start and finish aprons support the full length of the horse.
             int count=Mathf.CeilToInt((r.Length+14)/3);
-            for(int i=0;i<=count;i++)
+            for(int i=-ExtraRows;i<=count+ExtraRows;i++)
             {
-                float s=Mathf.Lerp(-7,r.Length+7,(float)i/count);
+                float s=i*Obstacles.railStep-7;
                 var p=r.Sample(s);
                 var theme=layout.Theme(s,out var from,out float t);
                 var grass=Color.Lerp(from.turf.linear,theme.turf.linear,t);
@@ -113,17 +128,34 @@ namespace QHop.Sky
                 float l=16+5*Mathf.PerlinNoise(phase,s*.036f),h=16+6*Mathf.PerlinNoise(phase+7,s*.032f);
                 if(theme.Procedural){l+=MeadowVerge(s,-1);h+=MeadowVerge(s,1);l+=basins.Extra(s,-1,l);h+=basins.Extra(s,1,h);}
                 Vector3 Point(float x,float y)=>p.position+p.right*x+Vector3.up*y;
-                var row=new[]{Point(-l,-VergeDrop(s,-1,theme.Procedural)),Point(-12,0),Point(SandLeft(s),0),Point(SandRight(s),0),Point(12,0),Point(h,-VergeDrop(s,1,theme.Procedural))};
+                float inset=Obstacles.Inset(s);
+                float drop=VergeDrop(s,-1,theme.Procedural);
+                var meadowEdge=Obstacles.MeadowAt(s,4);
+                if(meadowEdge!=null){
+                    // The ruin has a level foundation. Trees use ordinary margin claims.
+                    float distance=Mathf.Abs(s-meadowEdge.station);
+                    float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(meadowEdge.Reserve,meadowEdge.Reserve+4,distance));
+                    if(meadowEdge.Baked){
+                        if(meadowEdge.kind==MeadowKind.Aqueduct)l=Mathf.Lerp(l,Mathf.Max(l,20.5f),weight);
+                        drop=Mathf.Lerp(drop,meadowEdge.kind==MeadowKind.Aqueduct?.86f:.18f,weight);
+                    }
+                    if(meadowEdge.kind==MeadowKind.Lake)drop=Mathf.Lerp(drop,.72f,weight);
+                }
+                var row=new[]{Point(-l,-drop),Point(-12+inset,0),Point(SandLeft(s)+inset*.87f,0),Point(SandRight(s),0),Point(12,0),Point(h,-VergeDrop(s,1,theme.Procedural))};
                 Color[] palette={grass,edge,sand,edge,grass};palette[2].a=.5f;
-                cliff.Row(theme.Procedural?meadowShelf:strip,row[0],row[5],p.tangent,grass,i==count,theme);
-                if(i==0 || i==count){
+                cliff.Row(theme.Procedural?meadowShelf:strip,row[0],row[5],p.tangent,grass,i==count+ExtraRows,theme);
+                if(i==-ExtraRows || i==count+ExtraRows){
                     strip.Quad(row[0],row[1],row[4],row[5],grass*.75f);
-                    if(layout.MetresPerUnit>1)FinishGreen(strip,row,(i==0?-1:1)*p.tangent,grass,edge,rail);
+                    if(layout.MetresPerUnit>1)FinishGreen(strip,row,(i<0?-1:1)*p.tangent,grass,edge,rail);
                 }
                 if(previous!=null)
                 {
                     for(int k=0;k<palette.Length;k++){
                         int side=k==0?-1:1;
+                        if(k==0 && Obstacles.LakeRow(i,out int offset)){
+                            CulturalLandmark.LakeStrip(strip,water,previous[1],previous[0],row[1],row[0],offset,grass);
+                            continue;
+                        }
                         if(theme.Procedural&&(k==0||k==4)){
                             int inner=k==0?1:4,outer=k==0?0:5;
                             if(basins.Cut(strip,palette[k],previous[inner],previous[outer],row[inner],row[outer],previousStation,s,side))continue;
@@ -142,20 +174,24 @@ namespace QHop.Sky
                     for(int k=1;k<=4;k+=3)
                     {
                         var a=previous[k];var b=row[k];
-                        if(i%2==0){
+                        int bank=k==1?-1:1;
+                        if(i%2==0 || (bank<0 && inset>0)){
                             strip.Beam(b,b+Vector3.up*1.12f,.10f,rail);
-                            if(s>5 && s<r.Length-5 && (k==4 || !layout.InLandmarkView(s,1.8f)))
+                            if((bank>0 || Obstacles.MeadowAt(s,1.5f)==null) && Mathf.Abs(s)>5 && Mathf.Abs(s-r.Length)>5 && !Obstacles.AtBreach(s,bank,1.4f) && (k==4 || !layout.InLandmarkView(s,1.8f)))
                                 CulturalLandmark.Marker(strip,b,p.tangent,k==1?-p.right:p.right,i,k==4,theme.season);
                         }
+                        var cut=Obstacles.Breach(i,bank);
+                        if(cut!=null && !cut.Dynamic)continue;
+                        var timber=cut?.railSpan ?? strip;
                         float step=(r.Length+14)/count;
                         if(layout.Theme(s-step*.5f,out _,out _).Frozen){
                             var before=(previous[4]-previous[1]).normalized;var after=(row[4]-row[1]).normalized;
-                            bool capStart=i==1 || !layout.Theme(s-step*1.5f,out _,out _).Frozen;
-                            bool capEnd=i==count || !layout.Theme(s+step*.5f,out _,out _).Frozen;
+                            bool capStart=i==1 || Obstacles.Breach(i-1,bank)!=cut || !layout.Theme(s-step*1.5f,out _,out _).Frozen;
+                            bool capEnd=i==count || Obstacles.Breach(i+1,bank)!=cut || !layout.Theme(s+step*.5f,out _,out _).Frozen;
                             foreach(float y in new[]{.48f,.90f})
-                                SnowRail(strip,railSnow,a,b,before,after,i,k,y,capStart,capEnd);
+                                SnowRail(timber,cut?.snowSpan ?? railSnow,a,b,before,after,i,k,y,capStart,capEnd);
                             if(i%2==0)SnowPost(railSnow,b+Vector3.up*1.12f,after);
-                        }else foreach(float y in new[]{.48f,.90f})strip.Beam(a+Vector3.up*y,b+Vector3.up*y,.072f,rail);
+                        }else foreach(float y in new[]{.48f,.90f})timber.Beam(a+Vector3.up*y,b+Vector3.up*y,.072f,rail);
                     }
                 }
 
@@ -171,12 +207,13 @@ namespace QHop.Sky
                 previousColors=palette;
                 previous=row;
                 previousStation=s;
-                if((i+1)%60==0||i==count){strip.Build("Island shelf",root,mat);strip=new SkyMesh();}
+                if((i+1)%60==0||i==count+ExtraRows){strip.Build("Island shelf",root,mat);strip=new SkyMesh();}
             }
+            if(water.Points.Count>0)water.Build("Meadow lake inlet",root,Array.Find(layout.zones.ToArray(),z=>!z.theme.Seasonal).theme.Water);
             if(railSnow.Points.Count>0)railSnow.Build("Fence snow",root,mat);
             var meadow=Array.Find(layout.zones.ToArray(),z=>z.theme.Procedural).theme;
             verge.Dress(root,vergeGround,meadowShelf);
-            CulturalLandmark.Verge(meadowShelf,vergeGround,layout,seed);
+            CulturalLandmark.Verge(meadowShelf,vergeGround,layout,seed,Obstacles);
             if(meadow && meadow.Rock)meadowShelf.Build("Meadow rock outcrops",root,meadow.Rock);
             basins.Dress(root,mat,meadowShelf);
             void LiftIsland(Transform body,Vector3 top,float extent){lifts.Add(new Lift{body=body,top=top,extent=extent});}
@@ -210,6 +247,7 @@ namespace QHop.Sky
                 Debug.Log($"MEADOW_PLANTING originalSites={sites} shoulderShrubs={verge.shrubs} shoulderLavender={verge.lavender} islandShrubs={shrubs} islandLavender={lavender}");
             }
             BuildRunningSurface(r);
+            Obstacles.Build(layout,root,mat,vergeGround);
             Gate(0,lodge);Gate(r.Length,lodge);
             int shiftedIslandTrees=0;
             foreach(var plan in islands.plans)shiftedIslandTrees+=plan.relocatedTrees;
@@ -280,7 +318,7 @@ namespace QHop.Sky
                 float a = Mathf.Floor(row)*cell-7f;
                 float b = a+cell;
                 float fraction = row-Mathf.Floor(row);
-                if (contact.lateral >= Mathf.Lerp(SandLeft(a), SandLeft(b), fraction) &&
+                if (contact.lateral >= Mathf.Lerp(SandLeft(a)+Obstacles.Inset(a)*.87f, SandLeft(b)+Obstacles.Inset(b)*.87f, fraction) &&
                     contact.lateral <= Mathf.Lerp(SandRight(a), SandRight(b), fraction)) return surface.hoofSound;
                 var theme = layout.Theme(contact.s, out var previousTheme, out float blend);
                 return (blend >= .5f ? theme : previousTheme).Frozen ? "Snow" : "Grass";

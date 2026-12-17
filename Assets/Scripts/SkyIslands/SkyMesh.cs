@@ -24,6 +24,8 @@ namespace QHop.Sky
         }
         // Cast through the emitted cliff facets, including the staggered bed folds.
         internal bool OuterHit(Vector3 origin,Vector3 direction,out Vector3 hit)
+            =>OuterHit(v,origin,direction,out hit);
+        internal static bool OuterHit(IReadOnlyList<Vector3> v,Vector3 origin,Vector3 direction,out Vector3 hit)
         {
             float farthest=-1;
             for(int i=0;i<v.Count;i+=3){

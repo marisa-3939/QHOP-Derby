@@ -242,15 +242,65 @@ namespace QHop.Sky
             Debug.Log($"MEADOW_TOUR_DONE length={route.Length:F1} width={route.HalfWidth*2} distance={game.Distance:F1} islands={islands} frames={frames}");
         }
 
+        // Quick rider regression, including the default cultural course which
+        // otherwise exits via CulturalCourseReview before the long riding tour.
+        static IEnumerator CheckRider(SkyDerby game)
+        {
+            Time.captureFramerate=30;
+            game.speed=5f;
+            game.Seek(0f);
+            game.playing=true;
+            var rider=game.Riders[3];
+            var seat=rider.SeatBody;
+            var mount=seat.parent;
+            var bones=mount.GetComponentInChildren<SkinnedMeshRenderer>().bones;
+            var chest=bones.First(b=>b && b.name=="Chest");
+            var pelvis=bones.First(b=>b && b.name=="Pelvis");
+            var legs=seat.Find("LowerBody");
+            var shirt=seat.Find("Waist/UpperBody");
+            bool valid=legs && shirt && !seat.GetComponentInChildren<Collider>() &&
+                !seat.GetComponentInChildren<Rigidbody>() && seat.GetComponentsInChildren<GooglyEye>().Length==2 &&
+                seat.GetComponentsInChildren<MeshFilter>().All(f=>f.sharedMesh);
+            bool loose=false,restoring=false,regripped=false;
+            float drift=0f,twist=0f,lean=0f;
+            var legRest=legs ? legs.localRotation : Quaternion.identity;
+            var shirtRest=shirt ? Quaternion.Inverse(mount.rotation)*shirt.rotation : Quaternion.identity;
+            var endOfFrame=new WaitForEndOfFrame();
+            for(int i=0;valid && i<180;i++){
+                if(i==15)rider.ApplyImpact(mount.right*42f,0);
+                if(i==165)game.Seek(game.Layout.route.Length*.65f);
+                yield return endOfFrame;
+                var center=(chest.position+pelvis.position)*.5f;
+                drift=Mathf.Max(drift,(legs.position-center-mount.TransformVector(SkyRider.SeatOffset)).magnitude);
+                twist=Mathf.Max(twist,Quaternion.Angle(mount.rotation*legRest,legs.rotation));
+                lean=Mathf.Max(lean,Quaternion.Angle(mount.rotation*shirtRest,shirt.rotation));
+                loose|=rider.Loose;
+                restoring|=rider.Restoring;
+                regripped|=restoring && !rider.Loose && i<165;
+            }
+            bool ok=valid && loose && restoring && regripped && drift<.001f && twist<.1f && lean>3f;
+            Debug.Log($"SKY_RIDER_CHECK ok={ok} loose={loose} restoring={restoring} regripped={regripped} drift={drift:F6} twist={twist:F3} lean={lean:F2}");
+            Application.Quit(ok?0:3);
+        }
+
         IEnumerator Start()
         {
             var args=Environment.GetCommandLineArgs();int index=Array.IndexOf(args,"-skyReview");
+            if(Array.IndexOf(args,"-skyObstacleTourCheck")>=0 && index<0){
+                yield return null;
+                yield return SkyObstacleReview.CheckTour(GetComponent<SkyDerby>());
+                yield break;
+            }
             if(index<0||index+1>=args.Length)yield break;
             Application.runInBackground=true;
             var folder=Path.GetFullPath(args[index+1]);Directory.CreateDirectory(folder);
             var game=GetComponent<SkyDerby>();
             yield return null;
             game.playing=false;
+            if(Array.IndexOf(args,"-skyRiderCheck")>=0){
+                yield return CheckRider(game);
+                yield break;
+            }
             if(Array.IndexOf(args,"-skyPlacementAudit")>=0){
                 int seed=game.scenerySeed;
                 for(int i=0;i<8;i++){

@@ -9,6 +9,7 @@ namespace QHop.Sky
     internal sealed partial class MeadowTree
     {
         readonly Random random;
+        bool bankRoots,brackets;
         readonly SkyMesh mesh = new SkyMesh();
         static readonly Color bark = SkyMesh.Paint("845a3e");
         Color moss = SkyMesh.Paint("548b39");
@@ -60,9 +61,9 @@ namespace QHop.Sky
         float Range(float lo, float hi) => Mathf.Lerp(lo, hi, (float)random.NextDouble());
         static Vector3 Direction(float angle) => new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
 
-        internal static MeadowFootprint GroundPrint(TreeHabit habit,int seed,float yaw,float scale){
-            var tree=new MeadowTree(seed);
-            if(habit==TreeHabit.ElderOak)tree.GrowElder(null,true);
+        internal static MeadowFootprint GroundPrint(TreeHabit habit,int seed,float yaw,float scale,bool bank=false){
+            var tree=new MeadowTree(seed){bankRoots=bank};
+            if(habit==TreeHabit.ElderOak)tree.GrowElder(null,!bank);
             else if(habit==TreeHabit.GiantMaple)tree.GrowGiantMaple(null,true);
             else tree.Grow(habit,true);
             var basePoints=new List<Vector3>();
@@ -70,20 +71,23 @@ namespace QHop.Sky
             return new MeadowFootprint(basePoints).Transform(yaw,scale);
         }
         public static GameObject Plant(Transform parent, Vector3 foot, float size, float yaw,
-                                     TreeHabit habit, int seed, Material material, RootSite site = null)
+                                     TreeHabit habit, int seed, Material material, RootSite site = null,bool bank=false)
         {
             var tree = new MeadowTree(seed);
+            tree.bankRoots=bank;
+            bool autumn=habit==TreeHabit.Maple || habit==TreeHabit.Apple || habit==TreeHabit.GiantMaple;
+            tree.brackets=autumn && new Random(seed^0x37f2a9).Next(10)==0;
             if (habit == TreeHabit.ElderOak) tree.GrowElder(site);
             else if(habit==TreeHabit.GiantMaple)tree.GrowGiantMaple(site);
-            else tree.Grow(habit);
-            var go = tree.mesh.Build("Meadow tree " + habit, parent, material);
+            else tree.Grow(habit,site:site);
+            var go = tree.mesh.Build("Meadow tree " + habit+(tree.brackets?" brackets":""), parent, material);
             go.transform.localPosition = foot;
             go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
             go.transform.localScale = Vector3.one * size;
             return go;
         }
 
-        void Grow(TreeHabit habit,bool baseOnly=false)
+        void Grow(TreeHabit habit,bool baseOnly=false,RootSite site=null)
         {
             if(habit==TreeHabit.Bamboo){Bamboo(baseOnly);return;}
             if(habit==TreeHabit.Cherry){Cherry(baseOnly);return;}
@@ -119,10 +123,12 @@ namespace QHop.Sky
                 var dir = Direction(bearing + (i + Range(-.17f, .17f)) * 2 * Mathf.PI / roots);
                 var toe = dir * girth * Range(1.7f, 2.9f);
                 Stem(new[] {Vector3.Lerp(basePoint, knee, .55f), toe * .47f + Vector3.up * girth * .29f, toe + Vector3.down * .09f},
-                     new[] {girth * .60f, girth * .44f, girth * .09f}, 5);
+                     new[] {girth * .60f, girth * .44f, girth * .09f}, 5, !bankRoots);
             }
+            if(bankRoots)RootFlare(site,girth*1.36f);
 
             if(baseOnly)return;
+            if(brackets)CulturalLandmark.Brackets(mesh,knee,girth,wind);
             bool bare=habit==TreeHabit.BareOak;
             float volume = height * (tall ? .24f : orchard ? .36f : .41f);
             var crownSize = new Vector3(volume * Range(.97f, 1.16f), volume * (tall ? 1.48f : .90f), volume * Range(.89f, 1.04f));
@@ -213,12 +219,14 @@ namespace QHop.Sky
                 }
             }
         }
-        void Stem(Vector3[] path, float[] radii, int sides)
+        void Stem(Vector3[] path, float[] radii, int sides, bool emit=true)
         {
             float twist = Range(0, 6.28f);
             var previous = new Vector3[sides];
             var ridge = new float[sides];
             for (int k = 0; k < sides; k++) ridge[k] = Range(.89f, 1.10f);
+            // Keep the orchard canopy and fruit seeded identically when replacing the toes.
+            if(!emit)return;
             var normal = Vector3.right;
             for (int i = 0; i < path.Length; i++)
             {

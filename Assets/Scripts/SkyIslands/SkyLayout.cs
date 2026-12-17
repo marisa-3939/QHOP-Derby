@@ -12,6 +12,7 @@ namespace QHop.Sky
         // The derby scoreboard has its own distance scale. All geometry, physics,
         // audio, projections and gate checks stay in the same Unity coordinates.
         public readonly float MetresPerUnit=1f;
+        internal readonly bool Physical400;
         public float CourseMetres=>route.Length*MetresPerUnit;
         public struct Zone { public SkyBiome theme; public float start,end; }
         // The landmark can drift five percent either way from mid-section.
@@ -26,13 +27,16 @@ namespace QHop.Sky
         }
         public readonly List<Zone> zones=new List<Zone>();
         public readonly HorseRoute route;
-        public SkyLayout(int roadSeed,int scenerySeed,SkyBiome[] themes,float orderedSectionMetres=0, IList<SkyBiome> priority=null, float targetLength=0)
+        public SkyLayout(int roadSeed,int scenerySeed,SkyBiome[] themes,float orderedSectionMetres=0, IList<SkyBiome> priority=null, float targetLength=0, bool physical400=false)
         {
             var random=new Random(roadSeed);
             bool mixed=orderedSectionMetres==0 && Array.Exists(themes,t=>t.Cultural);
             if(mixed && targetLength==0){
                 int metres=random.Next(MinimumMetres,MaximumMetres+1);
                 float lengthUnits=Mathf.Lerp(302,352,Mathf.InverseLerp(MinimumMetres,MaximumMetres,metres));
+                // Preserve the generator's RNG sequence in both race formats.
+                Physical400=physical400;
+                if(Physical400) lengthUnits=400f;
                 int sign=random.Next(2)==0?-1:1;
                 // Ease two bends over most of the short course. Keep their radii
                 // wider than the camera boom, even at the widest zoom.
@@ -46,7 +50,7 @@ namespace QHop.Sky
                     points[i]=points[i-1]+Quaternion.Euler(0,yaw,0)*Vector3.forward*(lengthUnits/(points.Length-1));
                 }
                 route=new HorseRoute(new HorseRouteDefinition{name="SkyCourse",points=points,width=24});
-                MetresPerUnit=metres/route.Length;
+                MetresPerUnit=Physical400?1f:metres/route.Length;
                 BuildMixed(themes,priority,new Random(scenerySeed));
                 return;
             }

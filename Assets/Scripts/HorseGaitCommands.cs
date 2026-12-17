@@ -41,6 +41,17 @@ namespace QHop
             var result=JsonUtility.FromJson<HorseGaitPlan>(JsonUtility.ToJson(this));
             result.Validate();return result;
         }
+        public const string TrainingLeadContract="training-leads-v2:explicit-single-high-gait;area-block4-checkerboard;per-horse-copy;reset-stable;eval-preview-game-fixed";
+        public HorseGaitPlan ForTrainingArea(bool balanced,int area,int horse)
+        {
+            if(!balanced)return this;
+            Validate();
+            if(steps.Length!=1||steps[0].Task<1)
+                throw new ArgumentException("Balanced training leads require one explicit canter or gallop command");
+            var result=Copy();
+            result.steps[0].lead=(((long)(area/4)+area%4+horse)&1L)==0?"left":"right";
+            return result;
+        }
         public float ExpectedSeconds(float distance)
         {
             if(version==2)

@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 namespace QHop.Sky
@@ -22,6 +23,7 @@ namespace QHop.Sky
         readonly Transform[] sleeves = new Transform[4];
         readonly float[] remaining = new float[2];
         readonly float[] release = new float[2];
+        Vector3 capsuleSize;
         Transform waist;
         Vector2 lean, leanVelocity;
         System.Random random;
@@ -33,7 +35,7 @@ namespace QHop.Sky
             seat.localPosition = torsoCenter + SeatOffset;
             var rider = seat.gameObject.AddComponent<SkyRider>();
             rider.random = new System.Random(game.scenerySeed + index * 391);
-            rider.Dress(game.silks[index], game.skin, index + 1);
+            rider.Dress(game.silks[DerbyFeed.Colour(index)], game.skin, DerbyFeed.Number(index));
             rider.ResetPose();
             return rider;
         }
@@ -52,18 +54,20 @@ namespace QHop.Sky
             shirt.sharedMaterials = materials;
             GooglyEye.AttachRider(waist);
 
-            var label = new GameObject("Rider number").AddComponent<TextMesh>();
+            var label = new GameObject("Rider number").AddComponent<TextMeshPro>();
             label.transform.SetParent(waist, false);
-            label.transform.localPosition = new Vector3(0f, .34f, -.17f);
+            label.transform.localPosition = new Vector3(0f, .32f, -.146f);
+            label.transform.localRotation = Quaternion.Euler(4f, 0f, 0f);
+            label.rectTransform.sizeDelta = new Vector2(.5f, .5f);
             label.text = number.ToString();
-            label.anchor = TextAnchor.MiddleCenter;
-            label.alignment = TextAlignment.Center;
-            label.characterSize = .10f;
-            label.fontSize = 48;
+            label.alignment = TextAlignmentOptions.Center;
+            label.fontStyle = FontStyles.Bold;
+            label.fontSize = 4f;
 
             // Use the mesh alone. Creating capsule colliders under the torso
             // even temporarily would change the horse's compound collider.
             var capsule = Resources.GetBuiltinResource<Mesh>("Capsule.fbx");
+            capsuleSize = capsule.bounds.size;
             for (int i = 0; i < sleeves.Length; i++)
             {
                 var limb = new GameObject(i % 2 == 0 ? "Sleeve" : "Forearm");
@@ -134,11 +138,12 @@ namespace QHop.Sky
             }
         }
 
-        static void Segment(Transform limb, Vector3 a, Vector3 b, float radius)
+        void Segment(Transform limb, Vector3 a, Vector3 b, float radius)
         {
             limb.localPosition = (a + b) * .5f;
             limb.localRotation = Quaternion.FromToRotation(Vector3.up, b - a);
-            limb.localScale = new Vector3(radius * 2f, (b - a).magnitude * .5f + radius * .25f, radius * 2f);
+            limb.localScale = new Vector3(radius * 2f / capsuleSize.x,
+                ((b - a).magnitude + radius * .5f) / capsuleSize.y, radius * 2f / capsuleSize.z);
         }
     }
 }

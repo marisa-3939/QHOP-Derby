@@ -11,12 +11,19 @@ namespace QHop.Sky
         readonly Tensor<float> input, previousMemory, newScan;
         readonly float[] observations, scanFlags;
         readonly int[] scans;
-        float[] memory, output;
+        readonly int observationSize, actionSize;
+        float[] memory;
+        internal float[] Output { get; private set; }
 
         public SkyRacePolicy(ModelAsset asset, int count)
+            : this(ModelLoader.Load(asset), count, HorseRaceObservation.Size, HorseAction.Size) { }
+
+        public SkyRacePolicy(Model model, int count, int observationSize, int actionSize)
         {
-            worker = new Worker(ModelLoader.Load(asset), BackendType.CPU);
-            input = new Tensor<float>(new TensorShape(count,HorseRaceObservation.Size));
+            this.observationSize = observationSize;
+            this.actionSize = actionSize;
+            worker = new Worker(model, BackendType.CPU);
+            input = new Tensor<float>(new TensorShape(count,observationSize));
             previousMemory = new Tensor<float>(new TensorShape(count,MemorySize));
             newScan = new Tensor<float>(new TensorShape(count,1));
             observations = new float[input.count];
@@ -35,8 +42,11 @@ namespace QHop.Sky
 
         public void Queue(int id,float[] observation)
         {
-            Array.Copy(observation,0,observations,id*HorseRaceObservation.Size,observation.Length);
-            int scan = (int)observation[observation.Length-1];
+            if (observation.Length != observationSize)
+                throw new ArgumentException("Incorrect observation size.", nameof(observation));
+            Array.Copy(observation,0,observations,id*observationSize,observationSize);
+            // The sprint head appends two features after the shared scan counter.
+            int scan = (int)observation[HorseRaceObservation.Size-1];
             if (scan < scans[id]) Reset(id);
             scanFlags[id] = scans[id] == scan ? 0f : 1f;
             scans[id] = scan;
@@ -53,7 +63,9 @@ namespace QHop.Sky
             worker.Schedule();
             using var actions = ((Tensor<float>)worker.PeekOutput("action")).ReadbackAndClone();
             using var state = ((Tensor<float>)worker.PeekOutput("next_memory")).ReadbackAndClone();
-            output = actions.DownloadToArray();
+            Output = actions.DownloadToArray();
+            if (Output.Length != scans.Length*actionSize)
+                throw new InvalidOperationException("Unexpected action batch shape.");
             memory = state.DownloadToArray();
             Array.Clear(scanFlags,0,scanFlags.Length);
         }
@@ -61,7 +73,7 @@ namespace QHop.Sky
         public HorseAction Action(int id)
         {
             var action = new HorseAction();
-            Array.Copy(output,id*HorseAction.Size,action.values,0,HorseAction.Size);
+            Array.Copy(Output,id*actionSize,action.values,0,HorseAction.Size);
             return action;
         }
 

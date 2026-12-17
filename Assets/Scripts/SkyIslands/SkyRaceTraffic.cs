@@ -45,6 +45,9 @@ namespace QHop.Sky
 
         // Do not count a blocked pass or an inward correction as a new avoidance.
         public int Target(int id) => pack[id].bias * pack[id].target > 0f ? pack[id].yieldingTo : -1;
+        public float Home(int id) => pack[id].home;
+        public float Offset(int id) => pack[id].bias;
+        public float Lane(int id) => pack[id].home + pack[id].bias;
 
         // Do not present horses as static obstacles to the gait policies. They still
         // receive terrain, other LiDAR returns and the same-sized observation history.
@@ -82,7 +85,6 @@ namespace QHop.Sky
             {
                 if (pack[i].retired) continue;
                 Advance(i, edge, horses[i].Locomotion.RacingSprint, dt);
-                horses[i].GuidanceOffset = pack[i].home + pack[i].bias;
             }
         }
 

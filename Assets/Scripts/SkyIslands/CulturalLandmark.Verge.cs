@@ -69,11 +69,17 @@ namespace QHop.Sky
 
         // Root individual clumps in the actual shoulder triangles. Skip holes
         // that belong to ponds and building terraces.
-        internal static void Verge(SkyMesh m,MeadowGround ground,SkyLayout layout,int seed){
+        internal static void Verge(SkyMesh m,MeadowGround ground,SkyLayout layout,int seed,SkyCourseObstacles obstacles){
+            var roots=new System.Collections.Generic.List<(Vector3 point,float radius)>();
+            foreach(var h in obstacles.items){
+                if(!h.Root)continue;
+                var row=layout.route.Sample(h.station);
+                roots.Add((row.position+row.right*h.x+Quaternion.LookRotation(row.tangent)*h.TreeBase,h.Apple?2.85f:4.35f));
+            }
             var rng=new Random(seed^31719);
             float R(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
             for(int side=-1;side<=1;side+=2){
-                for(float s=3;s<layout.route.Length-2;s+=R(3.1f,6.2f)){
+                for(float s=-114;s<layout.route.Length+114;s+=R(3.1f,6.2f)){
                     var theme=layout.Theme(s,out _,out _);
                     var kind=theme.season;
                     var f=layout.route.Sample(s);
@@ -87,6 +93,13 @@ namespace QHop.Sky
                             if(j==5)Drum(m,foot-up*.25f,.32f,.06f,1.73f*h,Ink("8acde9"),5);
                             continue;
                         }
+                        // Still consume the normal placement draws so clearing a tree
+                        // doesn't move grass or flowers further along the course.
+                        bool clear=false;
+                        if(side<0)foreach(var root in roots){
+                            var offset=foot-root.point;
+                            if(offset.x*offset.x+offset.z*offset.z<root.radius*root.radius){clear=true;break;}
+                        }
                         bool harvest=kind==Climate.Autumn;
                         Color leaf=harvest?Ink("c88c39"):kind==Climate.Bamboo?Ink("32895b"):Ink("579341");
                         Color tip=harvest?Ink("ffe091"):kind==Climate.Bamboo?Ink("a1cc53"):Ink("aeca4e");
@@ -94,6 +107,7 @@ namespace QHop.Sky
                             var d=Quaternion.Euler(0,k*60+R(0,36),0)*forward;
                             var dx=Vector3.Cross(up,d)*h*.115f;
                             var end=foot+(up*R(.51f,1.22f)+d*R(.27f,.82f))*h;
+                            if(clear)continue;
                             var stem=foot-up*.13f;
                             var mid=Vector3.Lerp(stem,end,.48f)+up*h*.14f;
                             m.Tri(stem,mid-dx,mid+dx,leaf,leaf,tip);
@@ -104,6 +118,7 @@ namespace QHop.Sky
                             Color petal=kind==Climate.Shrine?Ink("f05837"):kind==Climate.Osaka?Ink("fff0f0"):j%4==0?paper:Ink("9770df");
                             for(int k=0;k<3;k++){
                                 var bud=foot+f.tangent*.22f*(k-1)+up*h*R(.78f,1.14f);
+                                if(clear)continue;
                                 m.Beam(foot-up*.12f,bud,.018f,leaf);
                                 Drum(m,bud,.048f,.166f,.135f,petal,5);
                                 Drum(m,bud+up*.136f,.077f,.038f,.065f,gold,5);

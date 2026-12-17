@@ -106,6 +106,7 @@ namespace QHop
         internal bool ObserveSprintFlightSupport {get;set;}
         internal bool ObserveRacingStride {get;set;}
         internal bool MeasureRacingStride {get;set;}
+        internal bool UseRacingCycleReward {get;set;}
         public void SetGaitPlan(HorseGaitPlan plan)
         {
             GaitProgram=plan==null?null:new HorseGaitProgram(plan);
@@ -749,21 +750,29 @@ namespace QHop
             Emit(HorseEventType.Fall,PassiveFall?fallPosition:new Vector3(Torso.position.x,.03f,Torso.position.z),1f);
         }
 
+        // Optional race-owned recovery guidance. All callers still use the same
+        // surface ray, clearance check, physical recovery pose and delay below.
+        internal System.Func<Vector3,Vector3> ReentryPoint;
+        internal System.Action<Collider> ReentryBlocked;
+        internal System.Action ReentryNoSurface;
+        internal System.Func<Vector3,Quaternion,Quaternion> ReentryDirection;
         void TryRecover()
         {
             var physicsScene=gameObject.scene.GetPhysicsScene();
             var groundHits=new RaycastHit[32];
-            int groundCount=physicsScene.Raycast(fallPosition+Vector3.up*5f,Vector3.down,
+            var anchor=ReentryPoint==null?fallPosition:ReentryPoint(fallPosition);
+            int groundCount=physicsScene.Raycast(anchor+Vector3.up*5f,Vector3.down,
                 groundHits,10f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float groundHeight=float.NegativeInfinity;
             for(int i=0;i<groundCount;i++)
                 if(groundHits[i].collider.GetComponentInParent<HorseGroundSurface>()!=null &&
                     groundHits[i].point.y>groundHeight)
                     groundHeight=groundHits[i].point.y;
-            if(float.IsNegativeInfinity(groundHeight))return;
-            Vector3 query=new Vector3(fallPosition.x,groundHeight+restTorsoClearance,fallPosition.z);
+            if(float.IsNegativeInfinity(groundHeight)){ReentryNoSurface?.Invoke();return;}
+            Vector3 query=new Vector3(anchor.x,groundHeight+restTorsoClearance,anchor.z);
             Quaternion recoveryYaw=Route==null?Quaternion.identity:Quaternion.LookRotation(Route.Sample(RouteS).tangent);
             bool clear = true;
+            if(ReentryDirection!=null) recoveryYaw=ReentryDirection(query,recoveryYaw);
             int hitCount=physicsScene.OverlapBox(query,new Vector3(.65f,.65f,1.4f),
                 recoveryHits,recoveryYaw,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(hitCount==recoveryHits.Length)return;
@@ -773,7 +782,7 @@ namespace QHop
                 var surface=hit.GetComponentInParent<HorseGroundSurface>();
                 if (hit.GetComponentInParent<HorseActor>() != this &&
                     (surface==null || !surface.permitsRecovery))
-                { clear = false; break; }
+                { ReentryBlocked?.Invoke(hit); clear = false; break; }
             }
             if (!clear) return;
             {

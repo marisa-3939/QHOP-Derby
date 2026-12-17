@@ -69,7 +69,7 @@ namespace QHop.Sky
             return kept;
         }
         public void PlanCourse(){
-            for(float s=0;s<layout.route.Length+3;s+=3)road.Add(layout.route.Sample(Mathf.Min(s,layout.route.Length)).position);
+            for(float s=-126;s<layout.route.Length+129;s+=3)road.Add(layout.route.Sample(s).position);
             var green=layout.zones.FindAll(z=>z.theme.Procedural);
             if(green.Count==0)return;
             // Claim the two flanking stairways first. With the short S bends a
@@ -162,6 +162,17 @@ namespace QHop.Sky
             }
             foreach(var zone in green)if(zone.theme.kingdom)PlantElders(zone);
             if(layout.MetresPerUnit>1)Skyline();
+            // Add regular islands only after the playable districts have claimed their sites.
+            foreach(int end in new[]{-1,1}){
+                var zone=end<0?green[0]:green[green.Count-1];
+                foreach(int side in new[]{-1,1})for(int j=0;j<4;j++){
+                    int before=plans.Count;
+                    for(int n=0;n<12 && plans.Count==before;n++){
+                        float d=Range(13,33)+j*29;
+                        PlaceIsland(zone,end<0?-d:layout.route.Length+d,Range(9,16),side*Range(50,87),false,false,false);
+                    }
+                }
+            }
         }
 
         // Reserve a layered skyline specifically on the side visible in a race.

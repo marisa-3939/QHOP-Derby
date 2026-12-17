@@ -1123,5 +1123,40 @@ namespace QHop
         }
 
         static int Gear(int task) => task < 0 ? 0 : task + 1;
+
+        public static HorseGaitPlan TrainingPlan(int stage, int seed, int area, int episode)
+        {
+            var random = new System.Random(unchecked(seed + area * 100003 + episode * 19447));
+            string lead = ((area / 4 + episode) & 1) == 0 ? "left" : "right";
+            int kind = (area + episode) % 4;
+            int from = kind == 2 ? 4 : 1, to = from == 4 ? 1 : 4;
+            if (kind == 0 && ((area / 8 + episode) & 1) == 0) from = 4;
+            if (stage > 1 && (area / 4 + episode) % 4 != 0)
+            {
+                int maximum = stage >= 3 ? 5 : 4;
+                if (stage == 3) { from = 5; kind = 0; }
+                else
+                {
+                    from = random.Next(maximum + 1);
+                    to = (from + 1 + random.Next(maximum)) % (maximum + 1);
+                    if (kind == 1 && from > to || kind == 2 && from < to) (from, to) = (to, from);
+                }
+            }
+            float change = 4f + (float)random.NextDouble() * 4f;
+            var first = Command(from, 0f, lead);
+            var second = Command(to, change, lead);
+            var third = Command(from, change + 2f + (float)random.NextDouble() * 5f, lead);
+            return new HorseGaitPlan { version = 2, steps = kind == 0 ? new[] { first } :
+                kind == 3 ? new[] { first, second, third } : new[] { first, second } };
+        }
+
+        static HorseGaitCommand Command(int gear, float time, string lead)
+        {
+            var config = HorseGaitCommands.Config;
+            string gait = gear == 0 ? "walk" : gear < 4 ? "trot" : gear == 4 ? "canter" : "gallop";
+            float speed = gear == 0 ? config.walk : gear < 4 ? config.trot[gear - 1] :
+                gear == 4 ? config.canter : config.gallop;
+            return new HorseGaitCommand { at = time, gait = gait, speed = speed, lead = lead };
+        }
     }
 }

@@ -35,7 +35,9 @@ namespace QHop.Sky
             var all=game.GetComponentsInChildren<MeshRenderer>();var cam=game.view;
             float defaultFov=cam.fieldOfView;
             bool art=Array.IndexOf(Environment.GetCommandLineArgs(),"-skyArtReview")>=0;
-            var rt=RenderTexture.GetTemporary(art?1920:1280,art?1080:720,24);
+            bool obstacleReview=Array.IndexOf(Environment.GetCommandLineArgs(),"-skyObstacleReview")>=0;
+            bool hd=art || obstacleReview;
+            var rt=RenderTexture.GetTemporary(hd?1920:1280,hd?1080:720,24);
             var pixels=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
             void Shot(string name){
                 var active=RenderTexture.active;var prior=cam.targetTexture;
@@ -45,6 +47,10 @@ namespace QHop.Sky
                 finally{cam.targetTexture=prior;RenderTexture.active=active;}
             }
             try{
+                if(obstacleReview){
+                    yield return SkyObstacleReview.Capture(game,Shot);
+                    yield break;
+                }
                 if(art){
                     foreach(var z in layout.zones){
                         for(int i=0;i<9;i++){

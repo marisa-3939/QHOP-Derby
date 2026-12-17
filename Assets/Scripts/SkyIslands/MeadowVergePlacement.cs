@@ -14,13 +14,14 @@ namespace QHop.Sky
             internal Vector3 foot;internal int priority,order;
         }
         readonly SkyLayout layout;readonly MeadowBasin basins;
+        readonly SkyCourseObstacles obstacles;
         readonly System.Func<float,int,float> original;
         readonly List<Item> requests=new List<Item>(),placed=new List<Item>();
         readonly Dictionary<GameObject,MeadowFootprint> prints=new Dictionary<GameObject,MeadowFootprint>();
         readonly Dictionary<(int,int,int),Vector3[]> originalStrips=new Dictionary<(int,int,int),Vector3[]>();
         internal int shiftedTrees,shrubs,lavender;
-        internal MeadowVergePlacement(SkyLayout layout,MeadowBasin basins,System.Func<float,int,float> original){
-            this.layout=layout;this.basins=basins;this.original=original;
+        internal MeadowVergePlacement(SkyLayout layout,MeadowBasin basins,System.Func<float,int,float> original,SkyCourseObstacles obstacles){
+            this.layout=layout;this.basins=basins;this.original=original;this.obstacles=obstacles;
         }
         Vector3[] OriginalStrip(float station,int side,float radius){
             // Use the same row stations and straight mesh edges as the course.
@@ -30,7 +31,7 @@ namespace QHop.Sky
             int count=Mathf.CeilToInt((route.Length+14)/3);
             float step=(route.Length+14)/count;
             int row=Mathf.FloorToInt((station+7)/step),pad=Mathf.CeilToInt(radius/step)+3;
-            int first=Mathf.Max(0,row-pad),last=Mathf.Min(count,row+pad+1);
+            int first=Mathf.Max(-SkyLandscape.ExtraRows,row-pad),last=Mathf.Min(count+SkyLandscape.ExtraRows,row+pad+1);
             var key=(side,first,last);
             if(originalStrips.TryGetValue(key,out var ring))return ring;
             int n=last-first+1;ring=new Vector3[n*2];
@@ -73,7 +74,9 @@ namespace QHop.Sky
             requests.Sort((a,b)=>a.priority==b.priority?a.order.CompareTo(b.order):a.priority.CompareTo(b.priority));
             foreach(var item in requests){
                 float Cost(Vector3 v){
-                    if(v.x<6 || v.x>layout.route.Length-6 || layout.Theme(v.x,out _,out _)!=item.theme)return float.PositiveInfinity;
+                    if(v.x< -115 || v.x>layout.route.Length+115 || Mathf.Abs(v.x)<6 || Mathf.Abs(v.x-layout.route.Length)<6 || layout.Theme(v.x,out _,out _)!=item.theme)return float.PositiveInfinity;
+                    if(item.side<0 && obstacles.MeadowAt(v.x,item.print.radius)!=null)return float.PositiveInfinity;
+                    if(v.z-item.print.radius<14.5f && obstacles.AtBreach(v.x,item.side,item.print.radius))return float.PositiveInfinity;
                     if(item.side<0 && item.tree.HasValue && item.theme.Cultural && layout.InLandmarkView(v.x,5.2f))
                         return float.PositiveInfinity;
                     var f=layout.route.Sample(v.x);var foot=f.position+f.right*(item.side*v.z);
@@ -109,6 +112,26 @@ namespace QHop.Sky
                     item.bay.seat=-.65f-.25f*Mathf.Sin(site.x*.33f);
                 }
                 placed.Add(item);
+            }
+            // Include fixed obstacle trees in the same post-placement surface pass.
+            // Sample the perimeter, not just the trunk or the tips of long roots.
+            foreach(var h in obstacles.items){
+                if(!h.Root)continue;
+                var f=layout.route.Sample(h.station);
+                var rotation=Quaternion.LookRotation(f.tangent);
+                var center=f.position+f.right*h.x+rotation*h.TreeBase;
+                var print=MeadowTree.GroundPrint(h.Habit,SkyObstacle.TreeSeed,
+                    rotation.eulerAngles.y+SkyObstacle.TreeYaw,h.TreeScale,true);
+                for(int j=0;j<print.outline.Length;j++){
+                    var a=print.outline[j];var b=print.outline[(j+1)%print.outline.Length];
+                    int steps=Mathf.Max(1,Mathf.CeilToInt((b-a).magnitude));
+                    for(int k=0;k<steps;k++){
+                        var point=center+Vector3.Lerp(a,b,(float)k/steps);
+                        var location=layout.route.Project(point,h.station,14);
+                        float width=-Vector3.Dot(point-location.position,location.right)+.78f;
+                        basins.Margin(location.s,-1,width,true);
+                    }
+                }
             }
             foreach(var item in placed){
                 if(!item.theme.Procedural || item.bay!=null)continue;

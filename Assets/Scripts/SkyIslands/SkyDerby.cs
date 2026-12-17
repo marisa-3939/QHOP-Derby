@@ -16,6 +16,13 @@ namespace QHop.Sky
         [NonSerialized] public float reviewLength;
         readonly List<SkyBiome> draftPriority=new List<SkyBiome>();
         bool showBuilder;
+        bool obstacles=true;
+        bool physical400;
+        internal void ToggleRaceLength(){
+            physical400=!physical400;
+            QueuePhysicalRestart();
+        }
+        public bool ObstaclesEnabled=>obstacles;
         void Showcase(int seed,params SkyBiome.Climate[] climates){
             scenerySeed=seed;
             priority.Clear();
@@ -31,6 +38,16 @@ namespace QHop.Sky
             if(GUILayout.Button("New trio"))Showcase(823,SkyBiome.Climate.Osaka,SkyBiome.Climate.Shrine,SkyBiome.Climate.Bamboo);
             if(GUILayout.Button("Autumn + snow"))Showcase(817,SkyBiome.Climate.Autumn,SkyBiome.Climate.Winter);
             if(physicalRace!=null && GUILayout.Button("Roll scenery"))Showcase(Guid.NewGuid().GetHashCode());
+            if(GUILayout.Button(obstacles?"Obstacles ON":"Obstacles OFF"))ToggleObstacles();
+        }
+        public void ToggleObstacles(){
+            obstacles=!obstacles;
+            if(physicalRace!=null){QueuePhysicalRestart();return;}
+            float old=Observer?.Distance??Distance;
+            int mode=Observer?.Mode??SkyCourseObserver.Trackside;
+            Rebuild();
+            if(Observer!=null && mode!=Observer.Mode)Observer.SetMode(mode);
+            Seek(old);
         }
         public void DrawPreviewSettings(bool chinese,Action rebuild,Action<float> jump,bool validSeeds=true){
             if(!configurablePreview)return;
@@ -112,8 +129,11 @@ namespace QHop.Sky
         Pose freePose;
         float originalFov;
         void Start(){
+            if(DerbyFeed.Enabled)DerbyFeed.Install(view);
+            physical400=HorseExperimentSettings.Text("physical400","1")=="1";
             originalFov=view.fieldOfView;
             headless=SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null;
+            obstacles=HorseExperimentSettings.Text("sky-obstacles")!="0";
             var args=Environment.GetCommandLineArgs();
             int index=Array.IndexOf(args,"-skyReviewSeed");
             if(Array.IndexOf(args,"-skyReview")>=0 && index>=0 && index+1<args.Length && int.TryParse(args[index+1],out int seed))scenerySeed=seed;
@@ -136,12 +156,16 @@ namespace QHop.Sky
                 OpenPhysicalRace();
             else Rebuild();
         }
-        void GenerateTerrain(){
+        void GenerateTerrain(bool racing=false){
             var clock=System.Diagnostics.Stopwatch.StartNew();
             world=new GameObject("Generated sky course").transform;world.SetParent(transform,false);
-            Layout=new SkyLayout(routeSeed,scenerySeed,themes,orderedSectionMetres,priority,reviewLength);
+            Layout=new SkyLayout(routeSeed,scenerySeed,themes,orderedSectionMetres,priority,reviewLength,
+                physical400:racing && physical400 && HorseExperimentSettings.Text("sky-race-short")!="1" &&
+                    HorseExperimentSettings.Text("sky-race-winter-check")!="1");
             if(!headless)world.gameObject.AddComponent<SkyCourseLight>().game=this;
-            landscape=new SkyLandscape(Layout,world,facets,scenerySeed,lodge);Clouds();
+            bool addObstacles=obstacles && HorseExperimentSettings.Text("sky-race-short")!="1" &&
+                HorseExperimentSettings.Text("sky-race-winter-check")!="1";
+            landscape=new SkyLandscape(Layout,world,facets,scenerySeed,lodge,addObstacles);Clouds();
             windmills=world.GetComponentsInChildren<SkyWindmill>(true);
             Debug.Log($"SKY_GENERATED metres={Layout.CourseMetres:F1} units={Layout.route.Length:F1} ms={clock.ElapsedMilliseconds}");
         }
@@ -170,7 +194,7 @@ namespace QHop.Sky
                 priority.Clear();
                 priority.Add(winter);
             }
-            GenerateTerrain();
+            GenerateTerrain(racing:true);
             if (!routeHaze && !view.TryGetComponent(out routeHaze)) routeHaze=view.gameObject.AddComponent<SkyRouteHaze>();
             routeHaze.SetRoute(Layout.route,world,landscape.mountainHazeAreas);
             Shader.SetGlobalFloat("_SkyMapView",0f);
@@ -270,9 +294,11 @@ namespace QHop.Sky
         void PositionPack(bool snap)
         {
             var route=Layout.route;
+            landscape.Obstacles.Scrub(Distance);
             for(int i=0;i<8;i++){
                 float stagger=(i%3)*1.25f*Mathf.Clamp01(Distance/18)*Mathf.Clamp01((route.Length-Distance)/18);
-                var p=route.Sample(Distance-stagger);var pos=p.position+p.right*((i-3.5f)*2.75f);
+                var p=route.Sample(Distance-stagger);
+                var pos=p.position+p.right*landscape.Obstacles.Guide(Distance-stagger,(i-3.5f)*2.75f);
                 var rot=Quaternion.LookRotation(p.tangent);
                 mounts[i].SetPositionAndRotation(pos,rot);
                 if(snap)Riders[i].ResetPose();
@@ -321,10 +347,17 @@ namespace QHop.Sky
             else {view.fieldOfView=originalFov;view.transform.SetPositionAndRotation(freePose.position,freePose.rotation);}
             followObserver=!followObserver;
         }
+        internal void NextObstacle(bool previous=false){
+            if(Observer==null || Observer.ObstacleCount==0)return;
+            playing=false;followObserver=true;
+            Observer.VisitObstacle(previous);
+            Distance=Observer.Distance;
+        }
         void ObserveInput(){
             if(editingSeed)return;
             if(Input.GetKeyDown(KeyCode.F))ToggleObserver();
             if(Input.GetKeyDown(KeyCode.C))Observer.SetMode((Observer.Mode+1)%3);
+            if(Input.GetKeyDown(KeyCode.N))NextObstacle(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
             if(Input.GetKeyDown(KeyCode.Space))playing=!playing;
             if(followObserver || GUIUtility.hotControl!=0)return;
             var eye=view.transform;
@@ -343,11 +376,13 @@ namespace QHop.Sky
             {
                 physicalRace.Draw();
                 landscape.Reveal(view,physicalRace.Live?Time.deltaTime:0f,false);
+                physicalRace.CaptureFrame();
                 return;
             }
             if(Observer!=null){
                 Observer.SetAspect(view.aspect);
                 if(playing){Seek(Distance+speed*Time.unscaledDeltaTime/Layout.MetresPerUnit);if(Distance>=Observer.Length)playing=false;}
+                else Observer.TickObstacle(Time.unscaledDeltaTime);
                 if(followObserver){
                     view.fieldOfView=Observer.Spectator.fieldOfView;
                     view.transform.SetPositionAndRotation(Observer.Spectator.transform.position,Observer.Spectator.transform.rotation);
@@ -360,8 +395,9 @@ namespace QHop.Sky
             if (restartPhysical) { restartPhysical=false; OpenPhysicalRace(); return; }
             if (physicalRace != null)
             {
+                if(DerbyFeed.Enabled){physicalRace.Update();return;}
                 if (Input.GetKeyDown(KeyCode.H)) hideHud=!hideHud;
-                if (Input.GetKeyDown(KeyCode.R)) { OpenPhysicalRace(); return; }
+                if (!physicalRace.Recording && Input.GetKeyDown(KeyCode.R)) { OpenPhysicalRace(); return; }
                 physicalRace.Update();
                 return;
             }
@@ -385,7 +421,7 @@ namespace QHop.Sky
         void SwitchView(){cameraMode=(cameraMode+1)%3;CameraPose();landscape.Reveal(view,0,true);}
         void OnGUI()
         {
-            if(hideHud||Layout==null)return;
+            if(DerbyFeed.Enabled||hideHud||Layout==null)return;
             if (physicalRace != null) { physicalRace.GUI(); return; }
             GUILayout.BeginArea(new Rect(14,14,550,showBuilder?545:Observer!=null?174:116),GUI.skin.box);
             GUILayout.BeginHorizontal();GUILayout.Label("Course");GUI.SetNextControlName("CourseSeed");roadInput=GUILayout.TextField(roadInput,12,GUILayout.Width(72));
@@ -415,9 +451,18 @@ namespace QHop.Sky
                     }
                 },Seek,int.TryParse(roadInput,out _) && int.TryParse(sceneryInput,out _));
             }
+            GUILayout.BeginHorizontal();
             float next=GUILayout.HorizontalSlider(Distance,0,Layout.route.Length);
             if(Mathf.Abs(next-Distance)>.1f)Seek(next);
-            GUILayout.Label(Observer!=null?"WASD move   Q/E height   RMB look   Shift boost   F free/spectator   C angle":
+            if(Observer!=null && Observer.ObstacleCount>0){
+                if(GUILayout.Button("Next obstacle  [N]",GUILayout.Width(128)))NextObstacle();
+                bool prior=GUI.enabled;
+                GUI.enabled=prior && Observer.CanReplay;
+                if(GUILayout.Button("Replay",GUILayout.Width(62)))Observer.ReplayObstacle();
+                GUI.enabled=prior;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Label(Observer!=null?"WASD move   Q/E height   RMB look   Shift boost   F free   C angle   N next obstacle":
                 Layout.Theme(Distance,out _,out _).title+"   |   C  camera     1-8  rider     H  hide");editingSeed=GUI.GetNameOfFocusedControl()=="CourseSeed" || GUI.GetNameOfFocusedControl()=="ScenerySeed";GUILayout.EndArea();
         }
     }

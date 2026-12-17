@@ -31,6 +31,6 @@ Material:
     m_Floats: []
     m_Colors:
     - _HazeRange: {r: 0.24242425, g: 1, b: 0.68, a: 0}
-    - _RouteUV: {r: -821.53394, g: -135, b: 0.001044932, a: 0.00050890585}
+    - _RouteUV: {r: -177.0745, g: -135, b: 0.0028011205, a: 0.0016750419}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

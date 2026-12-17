@@ -15,6 +15,11 @@ namespace QHop.Sky
             readonly Vector3[] rim, lip;
             internal readonly float depth;
 
+            // A verge has no cliff exits. Use the final verge triangles for all
+            // exposed roots, with the running surface at y=0 inside the fence.
+            internal RootSite(Vector3 foot,float yaw,float scale,MeadowGround ground)
+                :this(foot,yaw,scale,ground,System.Array.Empty<Vector3>(),System.Array.Empty<Vector3>(),0,null){}
+
             internal RootSite(Vector3 foot, float yaw, float scale, MeadowGround ground,
                               Vector3[] islandRim, Vector3[] islandLip, float islandDepth, SkyMesh cliff)
             {
@@ -35,7 +40,8 @@ namespace QHop.Sky
             internal Vector3 Surface(Vector3 offset)
             {
                 var p = toIsland.MultiplyPoint3x4(offset);
-                p.y = ground.Height(p);
+                if(rim.Length==0)ground.TryHeight(p,out p.y);
+                else p.y=ground.Height(p);
                 return toTree.MultiplyPoint3x4(p);
             }
 
@@ -102,6 +108,10 @@ namespace QHop.Sky
                 if (i % 2 == 0) Crown(twig, lobe * Range(.62f, .78f), Color.Lerp(moss, green, .70f));
             }
 
+            if(bankRoots){
+                RootFlare(site,girth*1.52f);
+                return;
+            }
             int roots = random.Next(6, 10);
             for (int i = 0; i < roots; i++)
             {
@@ -146,7 +156,7 @@ namespace QHop.Sky
                 var top = OnSlope(bearing, length * t * (exposed ? .96f : 1f));
                 float width = radius * Mathf.Lerp(1, exposed ? .46f : .10f, t);
                 float lift = Mathf.Lerp(.65f, exposed ? -.90f : -1.2f, t);
-                path.Add(top + Vector3.up * width * lift);
+                path.Add(top + Vector3.up * (width*lift));
                 widths.Add(width);
             }
             if (exposed)

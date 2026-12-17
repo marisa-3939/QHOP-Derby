@@ -14,6 +14,10 @@ namespace QHop.Sky
         public float Length=>layout.route.Length;
         readonly SkyLayout layout;
         readonly SkyLandscape landscape;
+        SkyObstacle selectedObstacle;
+        float actionTime;
+        public int ObstacleCount=>landscape.Obstacles.items.Count;
+        public bool CanReplay=>selectedObstacle!=null && selectedObstacle.Dynamic;
         public SkyCourseObserver(SkyLayout layout,SkyLandscape landscape,Transform parent,Camera source){
             this.layout=layout;this.landscape=landscape;
             var lens=new GameObject("Spectator camera");lens.transform.SetParent(parent,false);
@@ -65,13 +69,45 @@ namespace QHop.Sky
             Mode=Mathf.Clamp(mode,0,Views.Length-1);
             Spectator.fieldOfView=Mode==Trackside?SideFov:originalFov;
             landscape.IndexSightlines(Mode,Spectator.fieldOfView,Spectator.aspect);
-            Seek(Distance);
+            PlaceCamera();
         }
-        public void Seek(float s){
-            Distance=Mathf.Clamp(s,0,Length);
+        void PlaceCamera(){
             var pose=Pose(layout.route,Distance,Mode,landscape.towerTip);
             Spectator.transform.SetPositionAndRotation(pose.position,pose.rotation);
             landscape.ScrubIslands(Distance);
+        }
+        public void Seek(float s){
+            selectedObstacle=null;
+            Distance=Mathf.Clamp(s,0,Length);
+            PlaceCamera();
+            landscape.Obstacles.Scrub(Distance);
+        }
+
+        // Both the editor and the preview player tour the same stops. Keep
+        // the lens still during a demonstration, even when changing angles.
+        public void VisitObstacle(bool previous=false){
+            var list=landscape.Obstacles.items;
+            if(list.Count==0)return;
+            float Stop(SkyObstacle h)=>h.station+(h.Dynamic && !h.High?5.5f:0f);
+            var selected=previous
+                ? list.FindLast(h=>Stop(h)<Distance-.1f) ?? list[list.Count-1]
+                : list.Find(h=>Stop(h)>Distance+.1f) ?? list[0];
+            Seek(Stop(selected));
+            selectedObstacle=selected;
+            ReplayObstacle();
+        }
+        public void ReplayObstacle(){
+            if(!CanReplay)return;
+            actionTime=-.45f;
+            selectedObstacle.Sample(actionTime);
+        }
+        public bool TickObstacle(float dt){
+            if(!CanReplay)return false;
+            float end=selectedObstacle.Baked?3.35f:SkyObstacle.Warning+(selectedObstacle.High?SkyObstacle.Drop:SkyObstacle.Rise)+1f;
+            if(actionTime>=end)return false;
+            actionTime+=dt;
+            selectedObstacle.Sample(actionTime);
+            return true;
         }
     }
 }

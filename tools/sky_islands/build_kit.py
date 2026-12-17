@@ -94,7 +94,7 @@ shape('rock',(0,0,.77),(.17,.155,.21),skin)
 shape('rock',(0,0,.92),(.205,.19,.145),silk)
 shape('box',(0,-.14,.89),(.173,.11,.025),navy)
 upper=join_parts('UpperBody')
-shape('rock',(0,0,0),(.25,.17,.105),cream)
+shape('rock',(0,0,-.025),(.205,.132,.087),cream)
 for sign in [-1,1]:
     hip=Vector((sign*.14,0,.015))
     knee=Vector((sign*.38,-.22,-.235))

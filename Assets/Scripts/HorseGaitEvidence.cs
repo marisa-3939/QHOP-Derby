@@ -94,7 +94,13 @@ namespace QHop
                 if (!racingCycles[i].qualified || racingCycles[i].speed < speed) return false;
             return true;
         }
-        float racingCycleEnd=-10f;
+        float racingCycleEnd=-10f, pendingRacingReward;
+        public float TakeRacingReward()
+        {
+            float value=pendingRacingReward;
+            pendingRacingReward=0f;
+            return value;
+        }
         public bool GallopingAtCommand => consecutive>=3 && (flightEvidence?.ConsecutiveCycles??0)>=3;
         internal int ConsecutiveQualifiedFlightCycles => flightEvidence?.ConsecutiveCycles ?? 0;
         public float RecentQualifiedFlightSupport => flightEvidence?.RecentQualifiedSupport(horse.Gait.Clock) ?? 0f;
@@ -107,6 +113,7 @@ namespace QHop
             consecutive=0;
             racingStreak=targetRacingStreak=0;
             racingCycleEnd=-10f;
+            pendingRacingReward=0f;
             racingPositionValid=racingCycleStartValid=loadedFore=loadedHind=false;
         }
 
@@ -227,6 +234,8 @@ namespace QHop
                         bool near=cycle.speed>=.9f*target && cycle.speed<=1.1f*target;
                         if(cycle.inBend) near=cycle.speed>=.5f*target && cycle.speed<=1.1f*target;
                         targetRacingStreak=near?targetRacingStreak+1:0;
+                        if(near && horse.UseRacingCycleReward)
+                            pendingRacingReward+=.35f+.08f*Mathf.Min(targetRacingStreak-1,4);
                     }
                     else racingStreak=targetRacingStreak=0;
                 }
